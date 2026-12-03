@@ -49,6 +49,22 @@ class DispatcherTests(unittest.TestCase):
         names = [entry["name"] for entry in response["result"]["entries"]]
         self.assertIn("sample.txt", names)
 
+    def test_read_file_size_limit_is_enforced(self):
+        limited = Dispatcher(
+            PathPolicy([str(self.root)]),
+            AuditLog(str(self.root / "limited-audit.jsonl")),
+            max_read_bytes=3,
+        )
+        response = limited.handle(self.request(
+            "READ_FILE", {"path": str(self.root / "sample.txt")}
+        ))
+        self.assertEqual(response["status"], "FAILED")
+        self.assertEqual(response["error"]["code"], "OPERATION_FAILED")
+
+    def test_malformed_operation_arguments_are_rejected(self):
+        response = self.dispatcher.handle(self.request("READ_FILE", {}, {}))
+        self.assertEqual(response["status"], "FAILED")
+
     def test_shell_is_denied(self):
         response = self.dispatcher.handle(self.request("EXECUTE_RAW_SHELL"))
         self.assertEqual(response["decision"], "DENY")

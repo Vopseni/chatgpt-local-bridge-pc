@@ -14,7 +14,7 @@ class AuditLog:
 
     def record(self, event: dict[str, Any]) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        payload = (json.dumps(event, ensure_ascii=False, sort_keys=True) + "\\n").encode("utf-8")
+        payload = (json.dumps(event, ensure_ascii=False, sort_keys=True) + "\n").encode("utf-8")
         flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND
         if hasattr(os, "O_NOFOLLOW"):
             flags |= os.O_NOFOLLOW

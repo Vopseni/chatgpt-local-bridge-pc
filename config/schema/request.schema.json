@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/clb/request.schema.json",
+  "title": "CLB PC Request",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["protocol", "type", "request_id", "operation"],
+  "properties": {
+    "protocol": { "const": "clb/1" },
+    "type": { "const": "REQUEST" },
+    "request_id": {
+      "type": "string",
+      "format": "uuid",
+      "maxLength": 64
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "maxLength": 64
+    },
+    "source": {
+      "type": "string",
+      "maxLength": 64,
+      "description": "Untrusted descriptive metadata; never an identity credential."
+    },
+    "operation": {
+      "type": "string",
+      "enum": [
+        "PING", "LIST_FILES", "READ_FILE", "SEARCH_TEXT",
+        "GIT_STATUS", "SYSTEM_STATUS", "WRITE_FILE", "EDIT_FILE",
+        "APPLY_PATCH", "DELETE_FILE", "BUILD", "FLASH", "DEPLOY",
+        "RESTART_SERVICE", "GOOSE_SCENARIO", "EXECUTE_RAW_SHELL"
+      ]
+    },
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "resource": { "type": "string", "maxLength": 64 },
+        "path": { "type": "string", "maxLength": 4096 },
+        "repository": { "type": "string", "maxLength": 256 },
+        "scenario_id": { "type": "string", "maxLength": 128 }
+      }
+    },
+    "arguments": {
+      "type": "object",
+      "maxProperties": 32
+    }
+  }
+}

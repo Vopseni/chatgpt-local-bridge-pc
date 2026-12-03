@@ -102,4 +102,4 @@ def load_dispatcher(config_path: str) -> Dispatcher:
     except (OSError, ValueError) as exc:
         raise ConfigurationError(f"Invalid filesystem roots: {exc}") from exc
 
-    return Dispatcher(path_policy, AuditLog(audit_path), max_read_bytes=max_read, max_list_entries=max_list)
+    return Dispatcher(path_policy, AuditLog(audit_path), max_read_bytes=max_read, max_list_entries=max_list, max_request_bytes=max_request)

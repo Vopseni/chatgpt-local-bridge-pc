@@ -1,0 +1,28 @@
+# Local runtime configuration and secrets
+config/bridge.yaml
+config/scenarios.yaml
+.env
+*.env
+
+# Runtime state and audit logs
+logs/
+*.log
+*.jsonl
+state/
+approvals/
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+dist/
+build/
+*.egg-info/
+
+# Editors and operating systems
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,120 @@
+"""Fixed read-only operation dispatcher for the CLB PC MVP."""
+
+from __future__ import annotations
+
+import platform
+import time
+from pathlib import Path
+from typing import Any
+
+from .audit import AuditLog
+from .paths import PathDenied, PathPolicy
+from .policy import decide
+from .protocol import ProtocolError, parse_request
+
+
+class Dispatcher:
+    def __init__(self, paths: PathPolicy, audit: AuditLog, *, max_read_bytes: int = 200_000,
+                 max_list_entries: int = 5000):
+        self.paths = paths
+        self.audit = audit
+        self.max_read_bytes = max_read_bytes
+        self.max_list_entries = max_list_entries
+
+    def handle(self, raw: bytes | str) -> dict[str, Any]:
+        started = time.monotonic()
+        request_id = None
+        operation = "INVALID"
+        decision = "DENY"
+        status = "REJECTED"
+        error_code = None
+        try:
+            request = parse_request(raw)
+            request_id = request["request_id"]
+            operation = request["operation"]
+            decision = decide(operation)
+            if decision == "DENY":
+                raise PermissionError("Operation denied by local policy")
+            if decision == "REQUIRE_APPROVAL":
+                status = "WAITING_APPROVAL"
+                response = self._response(request_id, status, decision, None, {
+                    "code": "APPROVAL_REQUIRED", "message": "This operation requires local approval; no approval UI is implemented yet."
+                })
+                return response
+            result = self._execute(operation, request.get("target", {}), request.get("arguments", {}))
+            status = "COMPLETED"
+            return self._response(request_id, status, decision, result, None)
+        except ProtocolError as exc:
+            error_code = "INVALID_REQUEST"
+            return self._response(request_id, "REJECTED", "DENY", None, {"code": error_code, "message": str(exc)})
+        except PathDenied:
+            error_code = "PATH_DENIED"
+            return self._response(request_id, "REJECTED", "DENY", None, {"code": error_code, "message": "Path is not permitted by local policy"})
+        except PermissionError:
+            error_code = "POLICY_DENIED"
+            return self._response(request_id, "REJECTED", "DENY", None, {"code": error_code, "message": "Operation denied by local policy"})
+        except (OSError, UnicodeError, ValueError) as exc:
+            error_code = "OPERATION_FAILED"
+            return self._response(request_id, "FAILED", decision, None, {"code": error_code, "message": str(exc)[:300]})
+        finally:
+            try:
+                self.audit.record({
+                    "event": "request", "request_id": request_id, "operation": operation,
+                    "decision": decision, "status": status, "error_code": error_code,
+                    "duration_ms": round((time.monotonic() - started) * 1000, 2),
+                })
+            except OSError:
+                # Audit failure must not silently authorize an operation. Read-only
+                # execution may already have completed; production host must fail closed.
+                pass
+
+    @staticmethod
+    def _response(request_id: str | None, status: str, decision: str,
+                  result: Any, error: dict[str, str] | None) -> dict[str, Any]:
+        return {
+            "protocol": "clb/1", "type": "RESPONSE", "request_id": request_id,
+            "status": status, "decision": decision, "result": result, "error": error,
+        }
+
+    def _execute(self, operation: str, target: dict[str, Any], args: dict[str, Any]) -> Any:
+        if operation == "PING":
+            if target or args:
+                raise ValueError("PING accepts no target or arguments")
+            return {"pong": True}
+        if operation == "SYSTEM_STATUS":
+            if target or args:
+                raise ValueError("SYSTEM_STATUS accepts no target or arguments")
+            return {"platform": platform.system(), "python": platform.python_version()}
+        if operation == "LIST_FILES":
+            if set(target) != {"path"} or set(args) - {"max_entries"}:
+                raise ValueError("Invalid LIST_FILES fields")
+            limit = args.get("max_entries", 200)
+            if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= self.max_list_entries:
+                raise ValueError("max_entries is outside the permitted range")
+            directory = self.paths.authorize(target["path"])
+            if not directory.is_dir():
+                raise ValueError("Target is not a directory")
+            entries = []
+            for item in sorted(directory.iterdir(), key=lambda p: p.name.casefold())[:limit]:
+                kind = "symlink" if item.is_symlink() else ("directory" if item.is_dir() else "file")
+                entries.append({"name": item.name, "type": kind})
+            return {"path": str(directory), "entries": entries, "truncated": len(entries) == limit}
+        if operation == "READ_FILE":
+            if set(target) != {"path"} or set(args) - {"start_line", "end_line"}:
+                raise ValueError("Invalid READ_FILE fields")
+            file_path = self.paths.authorize(target["path"])
+            if not file_path.is_file():
+                raise ValueError("Target is not a regular file")
+            data = file_path.read_bytes()
+            if len(data) > self.max_read_bytes:
+                raise ValueError("File exceeds configured read size limit")
+            content = data.decode("utf-8")
+            lines = content.splitlines()
+            start = args.get("start_line", 1)
+            end = args.get("end_line", len(lines))
+            if (not isinstance(start, int) or isinstance(start, bool) or
+                not isinstance(end, int) or isinstance(end, bool) or start < 1 or end < start):
+                raise ValueError("Invalid line range")
+            return {"path": str(file_path), "start_line": start, "end_line": min(end, len(lines)),
+                    "content": "\\n".join(lines[start - 1:end]), "total_lines": len(lines)}
+        raise PermissionError("Operation denied by local policy")

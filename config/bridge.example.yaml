@@ -35,8 +35,6 @@ operations:
     - PING
     - LIST_FILES
     - READ_FILE
-    - SEARCH_TEXT
-    - GIT_STATUS
     - SYSTEM_STATUS
   require_approval:
     - WRITE_FILE

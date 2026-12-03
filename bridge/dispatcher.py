@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import platform
 import time
-from pathlib import Path
 from typing import Any
 
 from .audit import AuditLog
@@ -37,10 +36,10 @@ class Dispatcher:
                 raise PermissionError("Operation denied by local policy")
             if decision == "REQUIRE_APPROVAL":
                 status = "WAITING_APPROVAL"
-                response = self._response(request_id, status, decision, None, {
-                    "code": "APPROVAL_REQUIRED", "message": "This operation requires local approval; no approval UI is implemented yet."
+                return self._response(request_id, status, decision, None, {
+                    "code": "APPROVAL_REQUIRED",
+                    "message": "This operation requires local approval; no approval UI is implemented yet."
                 })
-                return response
             result = self._execute(operation, request.get("target", {}), request.get("arguments", {}))
             status = "COMPLETED"
             return self._response(request_id, status, decision, result, None)
@@ -49,13 +48,19 @@ class Dispatcher:
             return self._response(request_id, "REJECTED", "DENY", None, {"code": error_code, "message": str(exc)})
         except PathDenied:
             error_code = "PATH_DENIED"
-            return self._response(request_id, "REJECTED", "DENY", None, {"code": error_code, "message": "Path is not permitted by local policy"})
+            return self._response(request_id, "REJECTED", "DENY", None, {
+                "code": error_code, "message": "Path is not permitted by local policy"
+            })
         except PermissionError:
             error_code = "POLICY_DENIED"
-            return self._response(request_id, "REJECTED", "DENY", None, {"code": error_code, "message": "Operation denied by local policy"})
+            return self._response(request_id, "REJECTED", "DENY", None, {
+                "code": error_code, "message": "Operation denied by local policy"
+            })
         except (OSError, UnicodeError, ValueError) as exc:
             error_code = "OPERATION_FAILED"
-            return self._response(request_id, "FAILED", decision, None, {"code": error_code, "message": str(exc)[:300]})
+            return self._response(request_id, "FAILED", decision, None, {
+                "code": error_code, "message": str(exc)[:300]
+            })
         finally:
             try:
                 self.audit.record({
@@ -64,8 +69,8 @@ class Dispatcher:
                     "duration_ms": round((time.monotonic() - started) * 1000, 2),
                 })
             except OSError:
-                # Audit failure must not silently authorize an operation. Read-only
-                # execution may already have completed; production host must fail closed.
+                # The MVP is a library, not a production host. The future host must
+                # fail closed when audit persistence is unavailable.
                 pass
 
     @staticmethod
@@ -113,8 +118,10 @@ class Dispatcher:
             start = args.get("start_line", 1)
             end = args.get("end_line", len(lines))
             if (not isinstance(start, int) or isinstance(start, bool) or
-                not isinstance(end, int) or isinstance(end, bool) or start < 1 or end < start):
+                    not isinstance(end, int) or isinstance(end, bool) or start < 1 or end < start):
                 raise ValueError("Invalid line range")
-            return {"path": str(file_path), "start_line": start, "end_line": min(end, len(lines)),
-                    "content": "\\n".join(lines[start - 1:end]), "total_lines": len(lines)}
+            return {
+                "path": str(file_path), "start_line": start, "end_line": min(end, len(lines)),
+                "content": "\n".join(lines[start - 1:end]), "total_lines": len(lines)
+            }
         raise PermissionError("Operation denied by local policy")

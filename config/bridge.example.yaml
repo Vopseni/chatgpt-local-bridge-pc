@@ -1,0 +1,69 @@
+# Public example only. Copy to bridge.yaml and customize locally.
+# The runtime config bridge.yaml is intentionally ignored by Git.
+
+protocol:
+  version: "clb/1"
+  max_request_bytes: 65536
+  max_response_bytes: 200000
+  request_timeout_seconds: 120
+  max_concurrent_requests: 2
+
+runtime:
+  mode: "auto_read"
+  fail_closed: true
+
+filesystem:
+  allowed_roots:
+    - "~/workspace"
+  denied_roots:
+    - "~/.ssh"
+    - "~/.gnupg"
+    - "~/.config"
+    - "/etc"
+    - "/root"
+  symlinks:
+    resolve_and_recheck: true
+    allow_escape_from_root: false
+    writes_through_symlinks: false
+  limits:
+    max_read_bytes: 200000
+    max_list_entries: 5000
+    max_search_results: 500
+
+operations:
+  auto_allow:
+    - PING
+    - LIST_FILES
+    - READ_FILE
+    - SEARCH_TEXT
+    - GIT_STATUS
+    - SYSTEM_STATUS
+  require_approval:
+    - WRITE_FILE
+    - EDIT_FILE
+    - APPLY_PATCH
+    - DELETE_FILE
+    - BUILD
+    - FLASH
+    - DEPLOY
+    - RESTART_SERVICE
+    - GOOSE_SCENARIO
+  deny:
+    - EXECUTE_RAW_SHELL
+    - MODIFY_POLICY
+    - DISABLE_SECURITY
+
+audit:
+  enabled: true
+  format: jsonl
+  path: "~/.local/state/clb/audit.jsonl"
+  redact_secrets: true
+  record_arguments: true
+  record_result_metadata: true
+  never_record_file_contents: true
+
+goose:
+  enabled: false
+  scenarios_file: "scenarios.yaml"
+  require_local_approval: true
+  arbitrary_shell: false

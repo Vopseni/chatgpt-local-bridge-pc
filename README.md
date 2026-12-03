@@ -17,7 +17,7 @@
 
 - Chrome extension and Native Messaging hosts.
 - Local approval UI and secure approval lifecycle.
-- YAML configuration loader and installer.
+- Chrome extension and Native Messaging hosts.
 - SEARCH_TEXT, GIT_STATUS and Goose scenario execution.
 - Race-resistant filesystem operations and platform security review.
 

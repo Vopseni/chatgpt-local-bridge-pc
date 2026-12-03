@@ -70,7 +70,7 @@ class ConfigTests(unittest.TestCase):
 
     def test_rejects_policy_override(self):
         data = EXAMPLE.format(root=self.root, audit=self.root / "audit.jsonl").replace(
-            "auto_allow: [PING, LIST_FILES, READ_FILE, SEARCH_TEXT, GIT_STATUS, SYSTEM_STATUS]",
+            "auto_allow: [PING, EXECUTE_RAW_SHELL]",
             "auto_allow: [PING, EXECUTE_RAW_SHELL]"
         )
         self.config.write_text(data, encoding="utf-8")

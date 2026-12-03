@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import platform
 import time
 from typing import Any
@@ -99,18 +100,21 @@ class Dispatcher:
             directory = self.paths.authorize(target["path"])
             if not directory.is_dir():
                 raise ValueError("Target is not a directory")
+            candidates = list(itertools.islice(directory.iterdir(), limit + 1))
+            truncated = len(candidates) > limit
             entries = []
-            for item in sorted(directory.iterdir(), key=lambda p: p.name.casefold())[:limit]:
+            for item in sorted(candidates[:limit], key=lambda p: p.name.casefold()):
                 kind = "symlink" if item.is_symlink() else ("directory" if item.is_dir() else "file")
                 entries.append({"name": item.name, "type": kind})
-            return {"path": str(directory), "entries": entries, "truncated": len(entries) == limit}
+            return {"path": str(directory), "entries": entries, "truncated": truncated}
         if operation == "READ_FILE":
             if set(target) != {"path"} or set(args) - {"start_line", "end_line"}:
                 raise ValueError("Invalid READ_FILE fields")
             file_path = self.paths.authorize(target["path"])
             if not file_path.is_file():
                 raise ValueError("Target is not a regular file")
-            data = file_path.read_bytes()
+            with file_path.open("rb") as stream:
+                data = stream.read(self.max_read_bytes + 1)
             if len(data) > self.max_read_bytes:
                 raise ValueError("File exceeds configured read size limit")
             content = data.decode("utf-8")

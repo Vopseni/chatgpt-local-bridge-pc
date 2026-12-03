@@ -27,7 +27,7 @@ filesystem:
     max_list_entries: 5000
     max_search_results: 500
 operations:
-  auto_allow: [PING, LIST_FILES, READ_FILE, SEARCH_TEXT, GIT_STATUS, SYSTEM_STATUS]
+  auto_allow: [PING, LIST_FILES, READ_FILE, SYSTEM_STATUS]
   require_approval: [WRITE_FILE, EDIT_FILE, APPLY_PATCH, DELETE_FILE, BUILD, FLASH, DEPLOY, RESTART_SERVICE, GOOSE_SCENARIO]
   deny: [EXECUTE_RAW_SHELL, MODIFY_POLICY, DISABLE_SECURITY]
 audit:

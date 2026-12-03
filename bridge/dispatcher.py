@@ -56,7 +56,7 @@ class Dispatcher:
             return self._response(request_id, "REJECTED", "DENY", None, {
                 "code": error_code, "message": "Operation denied by local policy"
             })
-        except (OSError, UnicodeError, ValueError) as exc:
+        except (OSError, UnicodeError, ValueError, KeyError, TypeError) as exc:
             error_code = "OPERATION_FAILED"
             return self._response(request_id, "FAILED", decision, None, {
                 "code": error_code, "message": str(exc)[:300]

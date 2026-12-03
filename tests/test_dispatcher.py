@@ -65,6 +65,23 @@ class DispatcherTests(unittest.TestCase):
         response = self.dispatcher.handle(self.request("READ_FILE", {}, {}))
         self.assertEqual(response["status"], "FAILED")
 
+    def test_configured_request_size_limit_is_enforced(self):
+        limited = Dispatcher(
+            PathPolicy([str(self.root)]),
+            AuditLog(str(self.root / "request-limit-audit.jsonl")),
+            max_request_bytes=10,
+        )
+        response = limited.handle(self.request("PING"))
+        self.assertEqual(response["status"], "REJECTED")
+        self.assertEqual(response["error"]["code"], "INVALID_REQUEST")
+
+    def test_audit_failure_prevents_response(self):
+        audit_target = self.root / "audit-is-a-directory"
+        audit_target.mkdir()
+        broken = Dispatcher(PathPolicy([str(self.root)]), AuditLog(str(audit_target)))
+        with self.assertRaises(OSError):
+            broken.handle(self.request("PING"))
+
     def test_shell_is_denied(self):
         response = self.dispatcher.handle(self.request("EXECUTE_RAW_SHELL"))
         self.assertEqual(response["decision"], "DENY")

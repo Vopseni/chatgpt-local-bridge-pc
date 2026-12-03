@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/clb/response.schema.json",
+  "title": "CLB PC Response",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["protocol", "type", "request_id", "status", "decision", "result", "error"],
+  "properties": {
+    "protocol": { "const": "clb/1" },
+    "type": { "const": "RESPONSE" },
+    "request_id": { "type": "string", "format": "uuid", "maxLength": 64 },
+    "status": {
+      "type": "string",
+      "enum": ["COMPLETED", "WAITING_APPROVAL", "REJECTED", "FAILED"]
+    },
+    "decision": {
+      "type": "string",
+      "enum": ["AUTO_ALLOW", "REQUIRE_APPROVAL", "DENY"]
+    },
+    "approval": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "approval_id": { "type": "string", "maxLength": 128 },
+        "request_digest": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "expires_at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "result": { "type": ["object", "array", "string", "number", "boolean", "null"] },
+    "error": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "code": { "type": "string", "maxLength": 64 },
+        "message": { "type": "string", "maxLength": 1000 }
+      },
+      "required": ["code", "message"]
+    }
+  }
+}

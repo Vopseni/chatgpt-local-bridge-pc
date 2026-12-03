@@ -10,16 +10,17 @@ from typing import Any
 from .audit import AuditLog
 from .paths import PathDenied, PathPolicy
 from .policy import decide
-from .protocol import ProtocolError, parse_request
+from .protocol import MAX_REQUEST_BYTES, ProtocolError, parse_request
 
 
 class Dispatcher:
     def __init__(self, paths: PathPolicy, audit: AuditLog, *, max_read_bytes: int = 200_000,
-                 max_list_entries: int = 5000):
+                 max_list_entries: int = 5000, max_request_bytes: int = MAX_REQUEST_BYTES):
         self.paths = paths
         self.audit = audit
         self.max_read_bytes = max_read_bytes
         self.max_list_entries = max_list_entries
+        self.max_request_bytes = max_request_bytes
 
     def handle(self, raw: bytes | str) -> dict[str, Any]:
         started = time.monotonic()
@@ -29,7 +30,7 @@ class Dispatcher:
         status = "REJECTED"
         error_code = None
         try:
-            request = parse_request(raw)
+            request = parse_request(raw, max_bytes=self.max_request_bytes)
             request_id = request["request_id"]
             operation = request["operation"]
             decision = decide(operation)
@@ -46,33 +47,34 @@ class Dispatcher:
             return self._response(request_id, status, decision, result, None)
         except ProtocolError as exc:
             error_code = "INVALID_REQUEST"
-            return self._response(request_id, "REJECTED", "DENY", None, {"code": error_code, "message": str(exc)})
+            status = "REJECTED"
+            return self._response(request_id, status, "DENY", None, {"code": error_code, "message": str(exc)})
         except PathDenied:
             error_code = "PATH_DENIED"
-            return self._response(request_id, "REJECTED", "DENY", None, {
+            status = "REJECTED"
+            return self._response(request_id, status, "DENY", None, {
                 "code": error_code, "message": "Path is not permitted by local policy"
             })
         except PermissionError:
             error_code = "POLICY_DENIED"
-            return self._response(request_id, "REJECTED", "DENY", None, {
+            status = "REJECTED"
+            return self._response(request_id, status, "DENY", None, {
                 "code": error_code, "message": "Operation denied by local policy"
             })
         except (OSError, UnicodeError, ValueError, KeyError, TypeError) as exc:
             error_code = "OPERATION_FAILED"
-            return self._response(request_id, "FAILED", decision, None, {
+            status = "FAILED"
+            return self._response(request_id, status, decision, None, {
                 "code": error_code, "message": str(exc)[:300]
             })
         finally:
-            try:
-                self.audit.record({
-                    "event": "request", "request_id": request_id, "operation": operation,
-                    "decision": decision, "status": status, "error_code": error_code,
-                    "duration_ms": round((time.monotonic() - started) * 1000, 2),
-                })
-            except OSError:
-                # The MVP is a library, not a production host. The future host must
-                # fail closed when audit persistence is unavailable.
-                pass
+            # Audit failure must propagate; never return a success response without
+            # successfully recording the event.
+            self.audit.record({
+                "event": "request", "request_id": request_id, "operation": operation,
+                "decision": decision, "status": status, "error_code": error_code,
+                "duration_ms": round((time.monotonic() - started) * 1000, 2),
+            })
 
     @staticmethod
     def _response(request_id: str | None, status: str, decision: str,

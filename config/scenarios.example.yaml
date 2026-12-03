@@ -1,0 +1,59 @@
+# Only registered scenarios may be invoked. This is a declarative draft.
+version: 1
+
+scenarios:
+  - id: PROJECT_OVERVIEW
+    description: "Summarize a project's structure using bounded read-only tools."
+    enabled: false
+    approval_required: true
+    tools:
+      - LIST_FILES
+      - READ_FILE
+      - SEARCH_TEXT
+    limits:
+      max_steps: 8
+      max_files: 40
+      max_output_bytes: 100000
+
+  - id: TRACE_FUNCTION
+    description: "Find a symbol and inspect its definitions and call sites."
+    enabled: false
+    approval_required: true
+    tools:
+      - SEARCH_TEXT
+      - READ_FILE
+    parameters:
+      symbol:
+        type: string
+        min_length: 1
+        max_length: 160
+    limits:
+      max_steps: 10
+      max_files: 30
+      max_output_bytes: 100000
+
+  - id: ANALYZE_CMAKE
+    description: "Inspect CMake configuration without invoking a build."
+    enabled: false
+    approval_required: true
+    tools:
+      - LIST_FILES
+      - READ_FILE
+      - SEARCH_TEXT
+    limits:
+      max_steps: 10
+      max_files: 40
+      max_output_bytes: 100000
+
+  - id: PREPARE_PATCH
+    description: "Prepare a proposed patch as text; never apply it."
+    enabled: false
+    approval_required: true
+    tools:
+      - READ_FILE
+      - SEARCH_TEXT
+    output_only: true
+    limits:
+      max_steps: 10
+      max_files: 30
+      max_output_bytes: 100000

@@ -1,0 +1,71 @@
+import json
+import tempfile
+import unittest
+import uuid
+from pathlib import Path
+
+from bridge.audit import AuditLog
+from bridge.dispatcher import Dispatcher
+from bridge.paths import PathPolicy
+
+
+class DispatcherTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        (self.root / "sample.txt").write_text("first\nsecond\nthird", encoding="utf-8")
+        self.dispatcher = Dispatcher(
+            PathPolicy([str(self.root)]),
+            AuditLog(str(self.root / "audit.jsonl")),
+        )
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def request(self, operation, target=None, arguments=None):
+        return json.dumps({
+            "protocol": "clb/1",
+            "type": "REQUEST",
+            "request_id": str(uuid.uuid4()),
+            "operation": operation,
+            "target": target or {},
+            "arguments": arguments or {},
+        })
+
+    def test_ping(self):
+        response = self.dispatcher.handle(self.request("PING"))
+        self.assertEqual(response["status"], "COMPLETED")
+        self.assertEqual(response["result"], {"pong": True})
+
+    def test_read_file_line_range(self):
+        response = self.dispatcher.handle(self.request(
+            "READ_FILE", {"path": str(self.root / "sample.txt")},
+            {"start_line": 2, "end_line": 2},
+        ))
+        self.assertEqual(response["result"]["content"], "second")
+
+    def test_list_files(self):
+        response = self.dispatcher.handle(self.request("LIST_FILES", {"path": str(self.root)}))
+        names = [entry["name"] for entry in response["result"]["entries"]]
+        self.assertIn("sample.txt", names)
+
+    def test_shell_is_denied(self):
+        response = self.dispatcher.handle(self.request("EXECUTE_RAW_SHELL"))
+        self.assertEqual(response["decision"], "DENY")
+        self.assertEqual(response["status"], "REJECTED")
+
+    def test_write_waits_for_local_approval(self):
+        response = self.dispatcher.handle(self.request("WRITE_FILE"))
+        self.assertEqual(response["status"], "WAITING_APPROVAL")
+        self.assertEqual(response["decision"], "REQUIRE_APPROVAL")
+
+    def test_audit_contains_metadata_not_file_content(self):
+        self.dispatcher.handle(self.request("READ_FILE", {"path": str(self.root / "sample.txt")}))
+        records = (self.root / "audit.jsonl").read_text(encoding="utf-8").splitlines()
+        event = json.loads(records[-1])
+        self.assertEqual(event["operation"], "READ_FILE")
+        self.assertNotIn("first", records[-1])
+
+
+if __name__ == "__main__":
+    unittest.main()

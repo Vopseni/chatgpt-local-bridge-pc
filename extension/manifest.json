@@ -1,11 +1,13 @@
 {
   "manifest_version": 3,
   "name": "ChatGPT Local Bridge PC",
-  "version": "0.2.0",
-  "description": "Explicitly test the local CLB Native Messaging connection.",
+  "version": "0.3.0",
+  "description": "Explicit local diagnostics and marked-block reading on ChatGPT pages.",
   "minimum_chrome_version": "105",
   "permissions": [
-    "nativeMessaging"
+    "nativeMessaging",
+    "activeTab",
+    "scripting"
   ],
   "background": {
     "service_worker": "service-worker.js"

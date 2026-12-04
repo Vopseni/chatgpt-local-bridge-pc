@@ -6,6 +6,7 @@ import uuid
 from pathlib import Path
 
 from bridge.audit import AuditLog
+from bridge.code_block_audit import CodeBlockAuditLog
 from bridge.dispatcher import Dispatcher
 from bridge.paths import PathPolicy
 
@@ -44,6 +45,36 @@ class DispatcherTests(unittest.TestCase):
         self.assertEqual(response["decision"], "AUTO_ALLOW")
         self.assertEqual(response["result"]["platform"], platform.system())
         self.assertEqual(response["result"]["python"], platform.python_version())
+
+    def test_process_code_block_page_validates_and_logs_without_returning_code(self):
+        journal_path = self.root / "code_blocks.jsonl"
+        dispatcher = Dispatcher(
+            PathPolicy([str(self.root)]),
+            AuditLog(str(self.root / "audit.jsonl")),
+            code_block_audit=CodeBlockAuditLog(journal_path),
+        )
+        page_text = (
+            "CLB-CODE-BEGIN | CLB-TEST-001\\n"
+            "do-not-return-or-log-this-content\\n"
+            "CLB-CODE-END | CLB-TEST-001"
+        )
+        response = dispatcher.handle(self.request(
+            "PROCESS_CODE_BLOCK_PAGE", arguments={"page_text": page_text}
+        ))
+        self.assertEqual(response["status"], "COMPLETED")
+        self.assertEqual(response["decision"], "AUTO_ALLOW")
+        self.assertEqual(response["result"], {"count": 1, "block_ids": ["CLB-TEST-001"]})
+        journal = journal_path.read_text(encoding="utf-8")
+        self.assertIn("BLOCK_VALIDATED", journal)
+        self.assertNotIn("do-not-return-or-log", journal)
+        self.assertNotIn("do-not-return-or-log", json.dumps(response))
+
+    def test_process_code_block_page_rejects_unmarked_arguments(self):
+        response = self.dispatcher.handle(self.request(
+            "PROCESS_CODE_BLOCK_PAGE", arguments={"page_text": "ordinary text"}
+        ))
+        self.assertEqual(response["status"], "COMPLETED")
+        self.assertEqual(response["result"], {"count": 0, "block_ids": []})
 
     def test_read_file_line_range(self):
         response = self.dispatcher.handle(self.request(

@@ -135,16 +135,22 @@ async function runOperation(operation) {
 // This function is serialized by chrome.scripting and runs in the ChatGPT page.
 // It returns only marked code-block text, never the surrounding conversation.
 function extractMarkedBlocksFromPage() {
-  const preferred = Array.from(document.querySelectorAll("pre code"));
-  const candidates = preferred.length
-    ? preferred
-    : Array.from(document.querySelectorAll("pre"));
+  const assistantMessages = Array.from(
+    document.querySelectorAll('[data-message-author-role="assistant"]')
+  );
   const marked = [];
 
-  for (const element of candidates) {
-    const value = element.textContent || "";
-    if (value.includes("CLB-CODE-BEGIN") || value.includes("CLB-CODE-END")) {
-      marked.push(value);
+  for (const message of assistantMessages) {
+    const preferred = Array.from(message.querySelectorAll("pre code"));
+    const candidates = preferred.length
+      ? preferred
+      : Array.from(message.querySelectorAll("pre"));
+
+    for (const element of candidates) {
+      const value = element.textContent || "";
+      if (value.includes("CLB-CODE-BEGIN") || value.includes("CLB-CODE-END")) {
+        marked.push(value);
+      }
     }
   }
 

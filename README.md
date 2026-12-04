@@ -19,6 +19,7 @@
 - Verified Chrome popup PING response: `status: COMPLETED`, `decision: AUTO_ALLOW`, `result.pong: true` (development machine, 2026-12-04).
 - Verified Chrome popup SYSTEM_STATUS response: `status: COMPLETED`, `decision: AUTO_ALLOW`, `result.platform: Linux`, `result.python: 3.10.12` (development machine, 2026-12-04).
 - Verified both diagnostic actions from the updated collapsible **Диагностика** popup section in Chrome (development machine, 2026-12-04).
+- Re-verified PING and SYSTEM_STATUS after the shared JSON transport refactor; all 37 Python unit tests passed (development Windows 10 + WSL2, 2026-12-04).
 - Unit tests for protocol, path restrictions, configuration, dispatch, and Native Messaging framing.
 
 ## Not implemented or not yet verified

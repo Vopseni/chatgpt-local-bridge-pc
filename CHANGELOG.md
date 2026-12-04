@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Verified both PING and SYSTEM_STATUS from the updated collapsible **Диагностика** popup section in Chrome on the development Windows 10 + WSL2 machine (2026-12-04); documented exact outcomes and scope in `docs/native-messaging.md`.
+
 - Moved PING and SYSTEM_STATUS checks into a collapsible **Диагностика** section in the extension popup; kept response/status output visible and left the JSON transport unchanged.
 
 - Recorded accepted architecture decisions for JSON-first request transport, popup diagnostics, local policy management, deny-overrides-allow enforcement, policy-change safeguards, and future portable policy profiles in `docs/architecture-decisions.md`.

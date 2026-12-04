@@ -9,6 +9,9 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+if ($PSVersionTable.PSEdition -ne 'Desktop' -or $PSVersionTable.PSVersion.Major -ne 5) {
+    throw 'Run this installer with Windows PowerShell 5.1 (powershell.exe), not PowerShell 7 (pwsh.exe).'
+}
 $HostName = 'com.clbpc.native_host'
 $InstallDir = Join-Path $env:LOCALAPPDATA 'CLBPC'
 

@@ -18,6 +18,7 @@
 - Minimal Manifest V3 extension with explicit PING and SYSTEM_STATUS popup actions and the `nativeMessaging` permission; no ChatGPT page access or content scripts.
 - Verified Chrome popup PING response: `status: COMPLETED`, `decision: AUTO_ALLOW`, `result.pong: true` (development machine, 2026-12-04).
 - Verified Chrome popup SYSTEM_STATUS response: `status: COMPLETED`, `decision: AUTO_ALLOW`, `result.platform: Linux`, `result.python: 3.10.12` (development machine, 2026-12-04).
+- Verified both diagnostic actions from the updated collapsible **Диагностика** popup section in Chrome (development machine, 2026-12-04).
 - Unit tests for protocol, path restrictions, configuration, dispatch, and Native Messaging framing.
 
 ## Not implemented or not yet verified

@@ -8,6 +8,8 @@ import time
 from typing import Any
 
 from .audit import AuditLog
+from .code_block_audit import CodeBlockAuditLog
+from .code_block_processor import process_code_block_page
 from .paths import PathDenied, PathPolicy
 from .policy import decide
 from .protocol import MAX_REQUEST_BYTES, ProtocolError, parse_request
@@ -15,7 +17,7 @@ from .protocol import MAX_REQUEST_BYTES, ProtocolError, parse_request
 
 class Dispatcher:
     def __init__(self, paths: PathPolicy, audit: AuditLog, *, max_read_bytes: int = 200_000,
-                 max_list_entries: int = 5000, max_request_bytes: int = MAX_REQUEST_BYTES):
+                 max_list_entries: int = 5000, max_request_bytes: int = MAX_REQUEST_BYTES,\n                 code_block_audit: CodeBlockAuditLog | None = None):
         self.paths = paths
         self.audit = audit
         self.max_read_bytes = max_read_bytes

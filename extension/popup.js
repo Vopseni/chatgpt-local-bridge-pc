@@ -187,6 +187,9 @@ async function runPageReader() {
     }
 
     const request = createRequest("PROCESS_CODE_BLOCK_PAGE", {}, { page_text: pageText });
+    if (new TextEncoder().encode(JSON.stringify(request)).length > 60_000) {
+      throw new Error("Запрос с CLB-блоками превышает безопасный лимит передачи 60000 байт");
+    }
     const response = await sendNativeRequest(request);
     if (response.status !== "COMPLETED" || response.decision !== "AUTO_ALLOW") {
       throw new Error(response.error?.message || "CLB отклонил обработку блока: " + response.status);

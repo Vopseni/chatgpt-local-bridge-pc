@@ -92,6 +92,19 @@ class NativeHostTests(unittest.TestCase):
         self.assertFalse(kwargs["shell"])
         self.assertEqual(kwargs["input"], request)
 
+
+    @patch("native_host.host.subprocess.run")
+    def test_rejects_mismatched_response_request_id(self, run):
+        response = {
+            "protocol": "clb/1", "type": "RESPONSE", "request_id": "other-id",
+            "status": "COMPLETED", "decision": "AUTO_ALLOW",
+            "result": {"pong": True}, "error": None,
+        }
+        run.return_value = CompletedProcess([], 0, json.dumps(response).encode(), b"")
+        request = b'{"protocol":"clb/1","type":"REQUEST","request_id":"expected-id","operation":"PING","target":{},"arguments":{}}'
+        with self.assertRaises(HostError):
+            invoke_wsl(request, self.config())
+
     @patch("native_host.host.subprocess.run")
     def test_rejects_non_object_request_before_wsl(self, run):
         with self.assertRaises(HostError):

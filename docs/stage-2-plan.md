@@ -1,7 +1,7 @@
 # Stage 2 — Browser Transport (Plan)
 
 **Project:** ChatGPT Local Bridge PC (CLB PC)  
-**Status:** In progress — Windows host foundation and minimal Chrome PING extension committed; host registration and end-to-end verification remain.  
+**Status:** In progress — Windows host foundation, minimal Chrome PING extension, and per-user installer are committed; installation and end-to-end verification remain.  
 **Started:** 2026-12-04  
 **Prerequisite:** [Stage 1 completion](stage-1-completion.md)
 
@@ -14,7 +14,8 @@ Connect the Chrome extension to the already-tested local CLI through a Windows N
 - `native_host/host.py`: Python Windows Native Messaging Host.
 - `native_host/host-config.example.json`: portable template; actual machine paths stay in a private local copy.
 - `extension/`: minimal Manifest V3 extension with a popup PING action and service-worker Native Messaging client.
-- `docs/native-messaging.md`: current host contract and remaining installation work.
+- `scripts/install-native-host.ps1`: per-user installer for host files, manifest, and HKCU registration.
+- `docs/native-messaging.md`: host contract and installation procedure.
 - Unit tests for framing, configuration validation, fixed WSL arguments, timeout/error handling, and response correlation.
 
 ## Transport design
@@ -35,17 +36,17 @@ The host must never expose arbitrary command execution. The local CLB policy gat
 ## Configuration and installation
 
 - Keep runtime configuration private; do not commit `config/bridge.yaml`, audit logs, user paths, credentials, or machine-specific values.
-- The WSL distribution name and project/config paths must be explicit local installation settings, not assumed from the Windows username or a guessed distro alias.
-- The extension ID must be fixed and explicitly allowlisted by the host registration. Do not accept arbitrary extension origins.
-- Provide installation and removal instructions and avoid requiring administrator privileges where possible.
+- The installer resolves the WSL home directory and Windows Python executable dynamically, then creates all machine-specific host files under `%LOCALAPPDATA%\CLBPC`.
+- The installer registers only the explicitly supplied extension ID in `allowed_origins` and writes the registry key under HKCU; no administrator privileges are intended.
+- Do not accept arbitrary extension origins or use a guessed extension ID.
 
 ## Implementation sequence
 
 1. ~~Finalize the initial Native Messaging host contract and error model.~~
 2. ~~Implement and unit-test the initial Windows host independently of Chrome.~~
 3. ~~Add a minimal Chrome extension with the minimum permissions required to connect to the host.~~
-4. Register the host for the exact extension ID using a per-user Windows manifest and registry entry.
-5. Verify a harmless `PING` round trip from Chrome through Windows into WSL and back.
+4. ~~Implement a per-user Windows installer for the exact extension ID.~~
+5. Install on the target Windows machine and verify a harmless PING round trip from Chrome through Windows into WSL and back.
 6. Only then consider ChatGPT page integration and a controlled result-return mechanism; no page access is included in the current extension.
 
 ## Exit criteria

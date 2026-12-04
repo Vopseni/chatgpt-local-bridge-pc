@@ -1,6 +1,6 @@
 # Windows Native Messaging Host
 
-**Status:** Initial host implementation and unit tests are present. Chrome registration, extension integration, and end-to-end testing are not yet complete.
+**Status:** Initial host implementation, unit tests, and a minimal Chrome PING extension are present. Windows registration and end-to-end testing are not yet complete.
 
 ## Purpose
 
@@ -55,6 +55,12 @@ py -3 .\\native_host\\host.py --config .\\native_host\\host-config.json
 \`\`\`
 
 A manual run without Native Messaging framing is not a functional test; it will simply wait for framed input or exit at EOF.
+
+## Chrome extension
+
+The `extension/` directory contains a minimal Manifest V3 extension. Load it using Chrome's **Load unpacked** action and select that directory. Its popup has one explicit **Send PING** action. The service worker connects to `com.clbpc.native_host` and checks the response request ID. The extension requests only `nativeMessaging`; it has no content scripts, host permissions, or access to ChatGPT page content.
+
+The extension can be loaded before the native host is registered, but PING will fail until registration is complete.
 
 ## Chrome registration (not yet implemented)
 

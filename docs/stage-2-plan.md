@@ -1,7 +1,7 @@
 # Stage 2 — Browser Transport (Plan)
 
 **Project:** ChatGPT Local Bridge PC (CLB PC)  
-**Status:** In progress — initial Windows host implementation committed; Chrome integration and end-to-end verification remain.  
+**Status:** In progress — Windows host foundation and minimal Chrome PING extension committed; host registration and end-to-end verification remain.  
 **Started:** 2026-12-04  
 **Prerequisite:** [Stage 1 completion](stage-1-completion.md)
 
@@ -13,7 +13,7 @@ Connect the Chrome extension to the already-tested local CLI through a Windows N
 
 - `native_host/host.py`: Python Windows Native Messaging Host.
 - `native_host/host-config.example.json`: portable template; actual machine paths stay in a private local copy.
-- `extension/`: Chrome extension and its background/service-worker logic (not implemented yet).
+- `extension/`: minimal Manifest V3 extension with a popup PING action and service-worker Native Messaging client.
 - `docs/native-messaging.md`: current host contract and remaining installation work.
 - Unit tests for framing, configuration validation, fixed WSL arguments, timeout/error handling, and response correlation.
 
@@ -43,10 +43,10 @@ The host must never expose arbitrary command execution. The local CLB policy gat
 
 1. ~~Finalize the initial Native Messaging host contract and error model.~~
 2. ~~Implement and unit-test the initial Windows host independently of Chrome.~~
-3. Add the Chrome extension with the minimum permissions required to connect to the host.
-4. Register the host for the exact extension ID.
+3. ~~Add a minimal Chrome extension with the minimum permissions required to connect to the host.~~
+4. Register the host for the exact extension ID using a per-user Windows manifest and registry entry.
 5. Verify a harmless `PING` round trip from Chrome through Windows into WSL and back.
-6. Only then add any ChatGPT page integration and the controlled result-return mechanism.
+6. Only then consider ChatGPT page integration and a controlled result-return mechanism; no page access is included in the current extension.
 
 ## Exit criteria
 

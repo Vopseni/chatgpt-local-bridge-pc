@@ -9,23 +9,23 @@
 - Strict JSON request parsing and UUID validation.
 - Fail-closed YAML configuration loader; policy overrides are rejected.
 - Local policy decisions; arbitrary shell is always denied.
-- Bounded `PING`, `SYSTEM_STATUS`, `LIST_FILES` and `READ_FILE` operations.
+- Bounded `PING`, `SYSTEM_STATUS`, `LIST_FILES`, `READ_FILE` and `PROCESS_CODE_BLOCK_PAGE` operations.
 - Canonical path checks against configured allowed and denied roots.
 - Append-only JSONL audit events; audit write failures prevent a response from being returned.
 - One-request stdin/stdout CLI for local development.
 - Windows Native Messaging host with length-prefixed framing, fixed WSL invocation, timeout, response correlation checks, and a dedicated Windows launcher executable.
 - Per-user PowerShell installer for Chrome Native Messaging registration (HKCU), with an explicit extension-origin allowlist.
-- Minimal Manifest V3 extension with explicit PING and SYSTEM_STATUS popup actions and the `nativeMessaging` permission; no ChatGPT page access or content scripts.
+- Manifest V3 extension with explicit PING / SYSTEM_STATUS diagnostics and an explicitly invoked Page Reader. Page Reader injects a one-shot DOM extractor only into the active `chatgpt.com` / `chat.openai.com` tab using `activeTab` + `scripting`; there is no persistent content script or background page monitoring.
 - Verified Chrome popup PING response: `status: COMPLETED`, `decision: AUTO_ALLOW`, `result.pong: true` (development machine, 2026-12-04).
 - Verified Chrome popup SYSTEM_STATUS response: `status: COMPLETED`, `decision: AUTO_ALLOW`, `result.platform: Linux`, `result.python: 3.10.12` (development machine, 2026-12-04).
 - Verified both diagnostic actions from the updated collapsible **Диагностика** popup section in Chrome (development machine, 2026-12-04).
 - Re-verified PING and SYSTEM_STATUS after the shared JSON transport refactor; all 37 Python unit tests passed (development Windows 10 + WSL2, 2026-12-04).
-- Unit tests for protocol, path restrictions, configuration, dispatch, and Native Messaging framing.
+- Metadata-only code-block lifecycle journal at `~/.local/state/clb/code_blocks.jsonl` (next to the operational audit log); request payloads and code bodies are not written to either audit log.\n- Unit tests for protocol, path restrictions, configuration, dispatch, code-block parsing/processing, and Native Messaging framing.
 
 ## Not implemented or not yet verified
 
 - Successful installation on a clean second Windows machine / portability validation.
-- End-to-end verification of operations beyond PING and SYSTEM_STATUS through Chrome.
+- End-to-end verification of Page Reader and `PROCESS_CODE_BLOCK_PAGE` through Chrome on the development machine (implementation added; awaiting user-side test).\n- Assistant-initiated access to the local machine. The Page Reader currently requires an explicit user action in the extension popup and is only a transport test, not model-initiated control.
 - Local approval UI and secure approval lifecycle.
 - SEARCH_TEXT, GIT_STATUS and Goose scenario execution.
 - Race-resistant filesystem operations and platform security review.

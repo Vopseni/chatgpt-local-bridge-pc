@@ -1,7 +1,7 @@
 # Stage 2 — Browser Transport (Plan)
 
 **Project:** ChatGPT Local Bridge PC (CLB PC)  
-**Status:** In progress  
+**Status:** In progress — initial Windows host implementation committed; Chrome integration and end-to-end verification remain.  
 **Started:** 2026-12-04  
 **Prerequisite:** [Stage 1 completion](stage-1-completion.md)
 
@@ -11,23 +11,24 @@ Connect the Chrome extension to the already-tested local CLI through a Windows N
 
 ## Planned components
 
-- `native-host/windows/`: Windows Native Messaging Host.
-- `extension/`: Chrome extension and its background/service-worker logic.
-- `docs/native-messaging.md`: installation, registration, framing, and troubleshooting.
-- Integration tests for message framing, validation, size limits, timeout behavior, and error handling.
+- `native_host/host.py`: Python Windows Native Messaging Host.
+- `native_host/host-config.example.json`: portable template; actual machine paths stay in a private local copy.
+- `extension/`: Chrome extension and its background/service-worker logic (not implemented yet).
+- `docs/native-messaging.md`: current host contract and remaining installation work.
+- Unit tests for framing, configuration validation, fixed WSL arguments, timeout/error handling, and response correlation.
 
 ## Transport design
 
 Chrome Native Messaging uses a 4-byte little-endian message length followed by a UTF-8 JSON message. The host must enforce a strict maximum frame size before allocating or parsing the payload.
 
-The host will:
-1. Accept messages only from the registered extension identity; it must not trust a JSON field such as `source` or `operator` as proof of identity.
-2. Validate message framing, UTF-8, JSON object shape, protocol version, request ID, and permitted message type.
-3. Reject oversized, malformed, duplicate/replayed, or unsupported requests.
-4. Invoke only the fixed CLB CLI entry point using a fixed `wsl.exe` argument vector and an explicitly configured WSL distribution. It must not pass request content to a shell command string.
-5. Apply timeouts and bounded stdout/stderr handling.
-6. Return one bounded JSON response using Native Messaging framing.
-7. Fail closed if configuration, WSL invocation, CLI execution, or response validation fails.
+The host foundation currently:
+1. Relies on Chrome's Native Messaging manifest `allowed_origins` check for extension-origin authorization; the host does not treat JSON fields such as `source` or `operator` as identity proof.
+2. Validates the 4-byte frame, frame size, UTF-8 JSON, and top-level object shape before forwarding. The existing WSL CLI remains responsible for full CLB protocol/request validation.
+3. Rejects oversized and malformed input. Replay protection and duplicate-request tracking are not implemented.
+4. Invokes only the fixed CLI entry point through a fixed `wsl.exe` argument vector and an explicitly configured WSL distribution. Request content is sent on stdin, never interpolated into a command or shell string.
+5. Applies a configurable timeout. CLI stdout is checked against the response limit; stderr is discarded by the host.
+6. Validates the response envelope and matches its `request_id` to the request before returning it with Native Messaging framing.
+7. Returns a fail-closed protocol error if configuration, WSL invocation, CLI execution, or response validation fails.
 
 The host must never expose arbitrary command execution. The local CLB policy gateway remains responsible for operation authorization, path restrictions, and audit logging.
 
@@ -40,8 +41,8 @@ The host must never expose arbitrary command execution. The local CLB policy gat
 
 ## Implementation sequence
 
-1. Finalize the Native Messaging host contract and error model.
-2. Implement and unit-test the Windows host independently of Chrome.
+1. ~~Finalize the initial Native Messaging host contract and error model.~~
+2. ~~Implement and unit-test the initial Windows host independently of Chrome.~~
 3. Add the Chrome extension with the minimum permissions required to connect to the host.
 4. Register the host for the exact extension ID.
 5. Verify a harmless `PING` round trip from Chrome through Windows into WSL and back.

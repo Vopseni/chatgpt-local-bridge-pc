@@ -11,7 +11,7 @@ from typing import Protocol
 from .code_block_parser import CodeBlock, CodeBlockParseError, parse_code_blocks
 
 _BEGIN_ID = re.compile(
-    r"^\\s*CLB-CODE-BEGIN\\s*\\|\\s*(CLB-[A-Za-z0-9][A-Za-z0-9._:-]{0,59})\\s*$",
+    r"^\s*CLB-CODE-BEGIN\s*\|\s*(CLB-[A-Za-z0-9][A-Za-z0-9._:-]{0,59})\s*$",
     re.MULTILINE,
 )
 

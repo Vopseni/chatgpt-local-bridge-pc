@@ -55,8 +55,8 @@ class DispatcherTests(unittest.TestCase):
             code_block_audit=CodeBlockAuditLog(journal_path),
         )
         page_text = (
-            "CLB-CODE-BEGIN | CLB-TEST-001\\n"
-            "do-not-return-or-log-this-content\\n"
+            "CLB-CODE-BEGIN | CLB-TEST-001\n"
+            "do-not-return-or-log-this-content\n"
             "CLB-CODE-END | CLB-TEST-001"
         )
         response = dispatcher.handle(self.request(

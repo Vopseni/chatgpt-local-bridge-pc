@@ -1,0 +1,44 @@
+# ChatGPT Page Reader (initial implementation)
+
+## Scope
+
+The first Page Reader implementation is an explicitly invoked, one-shot DOM reader. It is not a background observer and does not continuously monitor tabs.
+
+The extension popup checks that the active tab is HTTPS on exactly one of:
+- `chatgpt.com`
+- `chat.openai.com`
+
+It then injects a self-contained function with `chrome.scripting.executeScript`. The function inspects code elements under `pre` and returns only text containing a CLB begin/end marker. It does not read or transmit the surrounding conversation.
+
+## Data flow
+
+1. The user explicitly invokes **Прочитать CLB-блок на этой странице** in the extension popup.
+2. The popup validates the active tab origin.
+3. A one-shot function extracts marked code text from `pre code` (or `pre` as a fallback).
+4. The popup sends a `PROCESS_CODE_BLOCK_PAGE` request through Native Messaging.
+5. The WSL backend runs the strict parser and metadata-only processor.
+6. The backend returns only the count and block IDs. It does not return code bodies.
+7. The code-block journal records lifecycle metadata in `code_blocks.jsonl`, next to the configured operational audit log.
+
+## Permissions
+
+The extension uses:
+- `nativeMessaging` for the local bridge;
+- `activeTab` to access the tab explicitly selected by the user;
+- `scripting` for the one-shot DOM extraction.
+
+There are no `host_permissions`, persistent content scripts, or automatic page observers in this version.
+
+## Limits and security properties
+
+- Only ChatGPT web origins listed above are accepted.
+- Only marked code blocks are extracted from code elements; ordinary page text is ignored.
+- Transfer request size is capped at 60,000 serialized UTF-8 bytes.
+- The backend re-validates marker structure, matching IDs, duplicate IDs, count and block-size limits.
+- The code body exists transiently in the browser-to-backend request so it can be parsed. It is not written to the operational audit log or code-block journal, and it is not returned in the response.
+- Malformed or ambiguous blocks fail closed.
+- The operation does not execute commands, write files, or change system state.
+
+## Important limitation
+
+The popup action is a manual development/test trigger. It proves only that a user-invoked browser extension can extract a marked block and deliver it to the local backend. It does **not** provide assistant-initiated access to the user's computer, and it must not be presented as if it did.

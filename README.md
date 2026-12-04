@@ -2,7 +2,7 @@
 
 **CLB PC** is a planned, portable local bridge between ChatGPT in a supported browser and a user's own computer.
 
-> **Project status: early MVP implementation.** The repository contains a Python read-only dispatcher, YAML configuration loader, local CLI, a Windows Native Messaging host foundation, and a minimal Chrome extension that can issue an explicit PING. The host is not yet registered with Chrome, and no end-to-end Windows/Chrome test has been completed. The project is not production-ready.
+> **Project status: early MVP implementation.** The repository contains a Python read-only dispatcher, YAML configuration loader, local CLI, a Windows Native Messaging host foundation, a per-user Windows installer, and a minimal Chrome extension that can issue an explicit PING. Windows installation and end-to-end testing are pending. The project is not production-ready.
 
 ## MVP capabilities
 
@@ -14,13 +14,13 @@
 - Append-only JSONL audit events; audit write failures prevent a response from being returned.
 - One-request stdin/stdout CLI for local development.
 - Windows Native Messaging host foundation with length-prefixed framing, fixed WSL invocation, timeout, and response correlation checks.
+- PowerShell installer for per-user Chrome Native Messaging registration (HKCU), with an explicit extension-origin allowlist.
 - Minimal Manifest V3 extension with a popup-only PING action and the `nativeMessaging` permission; no ChatGPT page access or content scripts.
 - Unit tests for protocol, path restrictions, configuration, dispatch, and Native Messaging framing.
 
-## Not implemented yet
+## Not implemented or not yet verified
 
-- Native Messaging host manifest generation and Windows per-user registry installation.
-- End-to-end Chrome → Windows → WSL → CLI round-trip verification.
+- Successful Windows installation and Chrome → Windows → WSL → CLI round-trip verification.
 - Local approval UI and secure approval lifecycle.
 - SEARCH_TEXT, GIT_STATUS and Goose scenario execution.
 - Race-resistant filesystem operations and platform security review.

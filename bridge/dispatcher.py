@@ -121,7 +121,7 @@ class Dispatcher:
                 raise ValueError("PROCESS_CODE_BLOCK_PAGE requires only arguments.page_text")
             page_text = args["page_text"]
             if not isinstance(page_text, str) or len(page_text.encode("utf-8")) > 60_000:
-                raise ValueError("page_text must be a string no longer than 60000 characters")
+                raise ValueError("page_text must be UTF-8 text no larger than 60000 bytes")
             if self.code_block_audit is None:
                 raise ValueError("Code-block audit journal is not configured")
             blocks = process_code_block_page(

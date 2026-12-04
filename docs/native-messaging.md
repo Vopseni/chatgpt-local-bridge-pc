@@ -118,11 +118,11 @@ Use the exact extension ID shown by Chrome for the unpacked extension. If Chrome
 
 The installer keeps machine-specific paths and host configuration under `%LOCALAPPDATA%\\CLBPC`; these files must not be committed. It does not change the WSL project configuration, execute arbitrary shell commands from extension messages, or register a host for other Windows users.
 
-After the installer reports success, completely exit and restart Chrome, open the CLB PC extension popup, and click **Send PING**. A successful round trip must display the CLI response with `status: COMPLETED` and `result.pong: true`.
+After the installer reports success, completely exit and restart Chrome, open the CLB PC extension popup, expand **Диагностика**, and click **Проверить связь (PING)**. A successful round trip must display the CLI response with `status: COMPLETED` and `result.pong: true`.
 
 ## Chrome extension
 
-The `extension/` directory contains a minimal Manifest V3 extension. Its popup provides explicit **Send PING** and **Get SYSTEM STATUS** actions and connects directly to `com.clbpc.native_host` using `chrome.runtime.connectNative`. It validates the response type and matching `request_id`; PING additionally requires `result.pong: true`, while SYSTEM_STATUS requires `status: COMPLETED`.
+The `extension/` directory contains a minimal Manifest V3 extension. Its popup groups the explicit **PING** and **SYSTEM_STATUS** checks inside a collapsible **Диагностика** (Diagnostics) section. The popup connects directly to `com.clbpc.native_host` using `chrome.runtime.connectNative`. It validates the response type and matching `request_id`; PING additionally requires `result.pong: true`, while SYSTEM_STATUS requires `status: COMPLETED`. These controls are diagnostic actions, not a separate button for every backend operation.
 
 The extension requests only `nativeMessaging`; it has no content scripts, host permissions, or access to ChatGPT page content.
 

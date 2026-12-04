@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Refactored the popup Native Messaging client to accept a complete CLB JSON request envelope and independently validate the correlated response; PING and SYSTEM_STATUS now call this shared transport.
+
 - Verified both PING and SYSTEM_STATUS from the updated collapsible **Диагностика** popup section in Chrome on the development Windows 10 + WSL2 machine (2026-12-04); documented exact outcomes and scope in `docs/native-messaging.md`.
 
 - Moved PING and SYSTEM_STATUS checks into a collapsible **Диагностика** section in the extension popup; kept response/status output visible and left the JSON transport unchanged.

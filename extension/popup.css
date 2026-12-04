@@ -25,6 +25,28 @@ h1 {
   color: #5f6368;
 }
 
+.diagnostics {
+  margin: 0;
+  border: 1px solid #dadce0;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.diagnostics summary {
+  padding: 11px 12px;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+}
+
+.diagnostics[open] summary {
+  border-bottom: 1px solid #dadce0;
+}
+
+.diagnostics-actions {
+  padding: 12px 12px 0;
+}
+
 button {
   width: 100%;
   min-height: 38px;
@@ -61,7 +83,8 @@ button:disabled {
 }
 
 .note {
-  margin: 12px 0 0;
+  margin: 0;
+  padding: 0 12px 12px;
   color: #5f6368;
   font-size: 12px;
 }

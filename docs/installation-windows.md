@@ -1,16 +1,9 @@
-# Windows installation (planned)
+# Windows installation
 
-**Status:** Not implemented. This page describes the intended installation shape, not working installer instructions.
+**Status:** The per-user Chrome Native Messaging installer and Windows executable launcher are implemented. The full browser-to-WSL PING must still be verified on the target machine.
 
-The Windows profile is intended to register a Windows Chrome Native Messaging host. The host will communicate with the local policy gateway and may optionally launch a specifically configured WSL distribution.
+See [Windows Chrome Native Messaging Host](native-messaging.md) for the architecture, prerequisites, exact installation command, generated files, and PING verification procedure.
 
-Planned steps:
-1. Install a supported Python runtime for the host.
-2. Install CLB PC into a user-writable application directory.
-3. Create a private runtime configuration from `config/bridge.example.yaml`.
-4. Set allowed workspace roots explicitly.
-5. Install the Native Messaging host manifest for the current Windows user.
-6. Configure Chrome to allow only the CLB PC extension ID.
-7. Run protocol and policy self-tests before enabling the host.
+The installer must be run with **Windows PowerShell 5.1** (`powershell.exe`), not PowerShell 7. It compiles the small C# Native Messaging launcher locally with `Add-Type`; no separate compiler download is required.
 
-Do not register an unimplemented host or enable automatic execution. Exact commands will be documented after the Windows adapter is implemented and tested.
+Do not commit generated files from `%LOCALAPPDATA%\\CLBPC`, including the private host configuration, launcher settings, or generated executable.

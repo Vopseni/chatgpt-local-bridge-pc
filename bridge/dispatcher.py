@@ -44,7 +44,7 @@ class Dispatcher:
                     "code": "APPROVAL_REQUIRED",
                     "message": "This operation requires local approval; no approval UI is implemented yet."
                 })
-            result = self._execute(operation, request.get("target", {}), request.get("arguments", {}))
+            result = self._execute(operation, request.get("target", {}), request.get("arguments", {}), request_id=request_id)
             status = "COMPLETED"
             return self._response(request_id, status, decision, result, None)
         except ProtocolError as exc:
@@ -86,7 +86,7 @@ class Dispatcher:
             "status": status, "decision": decision, "result": result, "error": error,
         }
 
-    def _execute(self, operation: str, target: dict[str, Any], args: dict[str, Any]) -> Any:
+    def _execute(self, operation: str, target: dict[str, Any], args: dict[str, Any], *, request_id: str | None = None) -> Any:
         if operation == "PING":
             if target or args:
                 raise ValueError("PING accepts no target or arguments")

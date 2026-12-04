@@ -5,7 +5,7 @@ from bridge.policy import decide
 
 class PolicyTests(unittest.TestCase):
     def test_read_only_operations_are_auto_allowed(self):
-        for operation in ("PING", "LIST_FILES", "READ_FILE", "SYSTEM_STATUS"):
+        for operation in ("PING", "LIST_FILES", "READ_FILE", "SYSTEM_STATUS", "PROCESS_CODE_BLOCK_PAGE"):
             with self.subTest(operation=operation):
                 self.assertEqual(decide(operation), "AUTO_ALLOW")
 

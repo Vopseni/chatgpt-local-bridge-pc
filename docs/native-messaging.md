@@ -1,21 +1,23 @@
 # Windows Chrome Native Messaging Host
 
-**Status:** The installer and executable launcher are implemented. The Chrome → Windows → WSL → CLI round trip still requires a successful PING on the target Windows installation before it can be called verified.
+**Status: end-to-end PING verified on the development Windows 10 + WSL2 machine on 2026-12-04.** The Chrome extension successfully exchanged a request and response through the Windows launcher, Python host, WSL and the CLB CLI. This verifies the transport and PING path on this machine; it does not mean the project is production-ready or tested on other machines.
 
-## Purpose and process layout
-
-The Windows component is a transport adapter only:
+## Verified process layout
 
 ```text
-Chrome extension
+Chrome extension popup
+  → chrome.runtime.connectNative("com.clbpc.native_host")
   → Native Messaging (stdin/stdout frames)
-  → clb-native-host.exe (small Windows launcher)
+  → clb-native-host.exe (Windows launcher)
   → Windows Python + native_host/host.py
   → wsl.exe --distribution Ubuntu-22.04 --cd <project> --exec <venv-python> -m bridge.cli
   → CLB dispatcher and policy in WSL
+  → response returned to the popup
 ```
 
-Chrome's Native Messaging manifest `path` must identify the executable host process. The manifest format does not provide an `args` array for passing a Python script and its configuration. Chrome starts the executable in `path` and supplies the calling extension origin as its first command-line argument; on Windows it also supplies `--parent-window=<handle>`.
+The popup currently connects directly to Native Messaging. It does not route PING through the extension service worker.
+
+Chrome's Native Messaging manifest `path` must identify the executable host process. The manifest format does not provide an `args` array for passing a Python script and its configuration. Chrome starts the executable in `path` and supplies the calling extension origin as its first command-line argument; on Windows it also supplies `--parent-window=<handle>`. The launcher log recorded `Args count=2`, which is expected.
 
 For that reason, the installer compiles `native_host/windows_launcher.cs` into `%LOCALAPPDATA%\\CLBPC\\clb-native-host.exe`. The launcher:
 
@@ -23,9 +25,38 @@ For that reason, the installer compiles `native_host/windows_launcher.cs` into `
 - reads the generated local `host-launcher.txt` file for the fixed Python, host-script, host-config paths and extension ID;
 - starts Python with `host.py --config host-config.json`;
 - forwards stdin, stdout and stderr as raw bytes, preserving the Native Messaging framing;
-- never places request content into command-line arguments and never launches a shell.
+- never places request content into command-line arguments and never launches a shell;
+- writes diagnostic stage markers to `launcher-debug.log` beside the executable.
 
-The Python host does not change. It validates the incoming CLB envelope, invokes WSL with a fixed argument array and `shell=False`, and returns the CLI response over Native Messaging.
+The Python host validates the incoming CLB envelope, invokes WSL with a fixed argument array and `shell=False`, and returns the CLI response over Native Messaging.
+
+## Verified PING result
+
+On 2026-12-04, the user clicked **Send PING** in the Chrome extension popup. The popup displayed **PING successful** and returned a response with:
+
+- `protocol: clb/1`
+- `type: RESPONSE`
+- `status: COMPLETED`
+- `decision: AUTO_ALLOW`
+- `result.pong: true`
+- `error: null`
+
+The launcher diagnostic log for a successful run recorded:
+
+```text
+Launcher started. Args count=2
+Python process started. PID=<pid>
+stdin bytes forwarded=139
+stdout bytes forwarded=189
+Chrome stdin reached EOF.
+Python stdout reached EOF.
+Python stderr reached EOF.
+Python exited. ExitCode=0
+```
+
+This confirms that Chrome launched the executable, the launcher started Python, a request frame was forwarded, a response was returned, and Python exited successfully. A separate manual PowerShell test had also returned the expected `COMPLETED` / `pong: true` response through the launcher and WSL CLI.
+
+The verified test is a successful PING round trip on the development machine. It does not verify every operation, security boundary, installer portability, or behavior on a clean second machine.
 
 ## Native Messaging protocol and host behavior
 
@@ -59,10 +90,10 @@ Run it from WSL after pulling the latest repository changes and loading the unpa
 
 ```bash
 cd ~/chatgpt-local-bridge-pc
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(wslpath -w "$PWD/scripts/install-native-host.ps1")" -ExtensionId kafhkhckhamjmeljejgjhjjhganeghjg
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(wslpath -w "$PWD/scripts/install-native-host.ps1")" -ExtensionId <your-extension-id>
 ```
 
-The extension ID above is specific to the current unpacked extension installation. If Chrome generates a different ID on another machine or after changing the extension identity, rerun the installer with that exact ID.
+Use the exact extension ID shown by Chrome for the unpacked extension. If Chrome generates a different ID on another machine or after changing the extension identity, rerun the installer with that exact ID.
 
 The installer keeps machine-specific paths and host configuration under `%LOCALAPPDATA%\\CLBPC`; these files must not be committed. It does not change the WSL project configuration, execute arbitrary shell commands from extension messages, or register a host for other Windows users.
 
@@ -70,7 +101,9 @@ After the installer reports success, completely exit and restart Chrome, open th
 
 ## Chrome extension
 
-The `extension/` directory contains a minimal Manifest V3 extension. Its popup has one explicit **Send PING** action. The service worker connects to `com.clbpc.native_host` and checks the response request ID. The extension requests only `nativeMessaging`; it has no content scripts, host permissions, or access to ChatGPT page content.
+The `extension/` directory contains a minimal Manifest V3 extension. Its popup has one explicit **Send PING** action and connects directly to `com.clbpc.native_host` using `chrome.runtime.connectNative`. It validates the response type and matching `request_id`, then requires `status: COMPLETED` and `result.pong: true` to display success.
+
+The extension requests only `nativeMessaging`; it has no content scripts, host permissions, or access to ChatGPT page content.
 
 ## Private host configuration
 
@@ -93,5 +126,5 @@ The example template is intentionally generic. Do not commit the generated confi
 - The host is not a security boundary against malware or a compromised Windows user account.
 - The host currently has no replay cache, request deduplication, interactive approval UI, or ChatGPT page integration.
 - The CLI's stdout is checked against the response size after process completion; stderr is discarded by the Python host. The Windows launcher forwards the Python host's stderr to Chrome's native-host diagnostics.
-- The installer and launcher source are implemented, but the complete Chrome → Windows → WSL → CLI PING must be tested on the target Windows machine.
+- The PING transport path is verified only on the development Windows machine; a clean-machine installation test remains outstanding.
 - Do not treat this host foundation as production-ready.

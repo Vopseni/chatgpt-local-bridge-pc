@@ -70,12 +70,13 @@ Export/import of policy profiles is a planned convenience feature. Imported prof
 
 ## Implementation order
 
-1. Complete and harden the general JSON request/response transport.
-2. Move the existing PING and SYSTEM_STATUS controls into a Diagnostics section in the popup.
-3. Specify the local settings manager and policy configuration model.
-4. Implement management of allowed/denied paths and operation decisions.
-5. Add validation, explicit confirmation, audit, backup, and rollback for policy changes.
-6. Add safe export/import of portable policy profiles.
+1. **Verified baseline complete:** PING and SYSTEM_STATUS round trips work through the updated collapsible Diagnostics popup on the development Windows 10 + WSL2 machine. See `docs/native-messaging.md` for evidence and scope.
+2. **Next: general JSON transport boundary.** Refactor the extension's Native Messaging client so it accepts a complete CLB request envelope and validates the matching response independently of any specific operation. Keep PING and SYSTEM_STATUS as diagnostic callers of that shared transport. Do not add arbitrary shell execution or let the extension bypass WSL policy.
+3. Add protocol/transport tests for malformed envelopes, request correlation, timeouts, disconnects, and response validation; retain the existing backend protocol and policy tests.
+4. Specify and implement the trusted local settings manager and policy configuration model.
+5. Implement management of allowed/denied paths and operation decisions, with deny-overrides-allow semantics.
+6. Add validation, explicit local confirmation, audit, backup, rollback, and fail-closed behavior for policy changes.
+7. Add safe export/import of portable policy profiles.
 
 ## Scope note
 

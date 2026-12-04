@@ -1,4 +1,5 @@
 import json
+import platform
 import tempfile
 import unittest
 import uuid
@@ -36,6 +37,13 @@ class DispatcherTests(unittest.TestCase):
         response = self.dispatcher.handle(self.request("PING"))
         self.assertEqual(response["status"], "COMPLETED")
         self.assertEqual(response["result"], {"pong": True})
+
+    def test_system_status(self):
+        response = self.dispatcher.handle(self.request("SYSTEM_STATUS"))
+        self.assertEqual(response["status"], "COMPLETED")
+        self.assertEqual(response["decision"], "AUTO_ALLOW")
+        self.assertEqual(response["result"]["platform"], platform.system())
+        self.assertEqual(response["result"]["python"], platform.python_version())
 
     def test_read_file_line_range(self):
         response = self.dispatcher.handle(self.request(

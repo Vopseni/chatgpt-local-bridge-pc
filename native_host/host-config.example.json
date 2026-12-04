@@ -1,0 +1,7 @@
+{
+  "wsl_distribution": "Ubuntu-22.04",
+  "wsl_project_dir": "/home/REPLACE_ME/chatgpt-local-bridge-pc",
+  "wsl_python": "/home/REPLACE_ME/chatgpt-local-bridge-pc/.venv/bin/python",
+  "wsl_config": "/home/REPLACE_ME/chatgpt-local-bridge-pc/config/bridge.yaml",
+  "timeout_seconds": 125
+}

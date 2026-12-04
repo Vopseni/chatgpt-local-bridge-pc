@@ -8,7 +8,7 @@ The extension popup checks that the active tab is HTTPS on exactly one of:
 - `chatgpt.com`
 - `chat.openai.com`
 
-It then injects a self-contained function with `chrome.scripting.executeScript`. The function inspects code elements under `pre` and returns only text containing a CLB begin/end marker. It does not read or transmit the surrounding conversation.
+It then injects a self-contained function with `chrome.scripting.executeScript`. The function inspects only message containers marked with `data-message-author-role="assistant"`, then examines code elements under `pre`. It returns only text containing a CLB begin/end marker. User-message code and surrounding conversation text are ignored. If ChatGPT changes this DOM attribute, extraction fails closed (no blocks found).
 
 ## Data flow
 

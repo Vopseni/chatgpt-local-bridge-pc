@@ -16,13 +16,22 @@ from .protocol import MAX_REQUEST_BYTES, ProtocolError, parse_request
 
 
 class Dispatcher:
-    def __init__(self, paths: PathPolicy, audit: AuditLog, *, max_read_bytes: int = 200_000,
-                 max_list_entries: int = 5000, max_request_bytes: int = MAX_REQUEST_BYTES,\n                 code_block_audit: CodeBlockAuditLog | None = None):
+    def __init__(
+        self,
+        paths: PathPolicy,
+        audit: AuditLog,
+        *,
+        max_read_bytes: int = 200_000,
+        max_list_entries: int = 5000,
+        max_request_bytes: int = MAX_REQUEST_BYTES,
+        code_block_audit: CodeBlockAuditLog | None = None,
+    ):
         self.paths = paths
         self.audit = audit
         self.max_read_bytes = max_read_bytes
         self.max_list_entries = max_list_entries
         self.max_request_bytes = max_request_bytes
+        self.code_block_audit = code_block_audit
 
     def handle(self, raw: bytes | str) -> dict[str, Any]:
         started = time.monotonic()
@@ -44,7 +53,12 @@ class Dispatcher:
                     "code": "APPROVAL_REQUIRED",
                     "message": "This operation requires local approval; no approval UI is implemented yet."
                 })
-            result = self._execute(operation, request.get("target", {}), request.get("arguments", {}), request_id=request_id)
+            result = self._execute(
+                operation,
+                request.get("target", {}),
+                request.get("arguments", {}),
+                request_id=request_id,
+            )
             status = "COMPLETED"
             return self._response(request_id, status, decision, result, None)
         except ProtocolError as exc:
@@ -86,7 +100,14 @@ class Dispatcher:
             "status": status, "decision": decision, "result": result, "error": error,
         }
 
-    def _execute(self, operation: str, target: dict[str, Any], args: dict[str, Any], *, request_id: str | None = None) -> Any:
+    def _execute(
+        self,
+        operation: str,
+        target: dict[str, Any],
+        args: dict[str, Any],
+        *,
+        request_id: str | None = None,
+    ) -> Any:
         if operation == "PING":
             if target or args:
                 raise ValueError("PING accepts no target or arguments")
@@ -95,6 +116,21 @@ class Dispatcher:
             if target or args:
                 raise ValueError("SYSTEM_STATUS accepts no target or arguments")
             return {"platform": platform.system(), "python": platform.python_version()}
+        if operation == "PROCESS_CODE_BLOCK_PAGE":
+            if target or set(args) != {"page_text"}:
+                raise ValueError("PROCESS_CODE_BLOCK_PAGE requires only arguments.page_text")
+            page_text = args["page_text"]
+            if not isinstance(page_text, str) or len(page_text) > 60_000:
+                raise ValueError("page_text must be a string no longer than 60000 characters")
+            if self.code_block_audit is None:
+                raise ValueError("Code-block audit journal is not configured")
+            blocks = process_code_block_page(
+                page_text,
+                journal=self.code_block_audit,
+                source="chrome",
+                request_id=request_id,
+            )
+            return {"count": len(blocks), "block_ids": [block.block_id for block in blocks]}
         if operation == "LIST_FILES":
             if set(target) != {"path"} or set(args) - {"max_entries"}:
                 raise ValueError("Invalid LIST_FILES fields")

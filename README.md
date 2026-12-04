@@ -1,8 +1,8 @@
 # ChatGPT Local Bridge PC
 
-**CLB PC** is a planned, portable local bridge between ChatGPT in a supported browser and a user's own computer.
+**CLB PC** is a portable local bridge between ChatGPT in a supported browser and a user's own computer.
 
-> **Project status: early MVP implementation.** The repository contains a Python read-only dispatcher, YAML configuration loader, local CLI, a Windows Native Messaging host foundation, a per-user Windows installer, and a minimal Chrome extension that can issue an explicit PING. Windows installation and end-to-end testing are pending. The project is not production-ready.
+> **Project status: early MVP implementation.** The Windows Native Messaging transport has completed a successful Chrome → Windows → WSL → CLI PING round trip on the development Windows 10 + WSL2 machine (2026-12-04). The project is not production-ready; other operations, security hardening, and clean-machine installation remain to be verified.
 
 ## MVP capabilities
 
@@ -13,14 +13,16 @@
 - Canonical path checks against configured allowed and denied roots.
 - Append-only JSONL audit events; audit write failures prevent a response from being returned.
 - One-request stdin/stdout CLI for local development.
-- Windows Native Messaging host foundation with length-prefixed framing, fixed WSL invocation, timeout, and response correlation checks.
-- PowerShell installer for per-user Chrome Native Messaging registration (HKCU), with an explicit extension-origin allowlist.
+- Windows Native Messaging host with length-prefixed framing, fixed WSL invocation, timeout, response correlation checks, and a dedicated Windows launcher executable.
+- Per-user PowerShell installer for Chrome Native Messaging registration (HKCU), with an explicit extension-origin allowlist.
 - Minimal Manifest V3 extension with a popup-only PING action and the `nativeMessaging` permission; no ChatGPT page access or content scripts.
+- Verified Chrome popup PING response: `status: COMPLETED`, `decision: AUTO_ALLOW`, `result.pong: true` (development machine, 2026-12-04).
 - Unit tests for protocol, path restrictions, configuration, dispatch, and Native Messaging framing.
 
 ## Not implemented or not yet verified
 
-- Successful Windows installation and Chrome → Windows → WSL → CLI round-trip verification.
+- Successful installation on a clean second Windows machine / portability validation.
+- End-to-end verification of operations beyond PING through Chrome.
 - Local approval UI and secure approval lifecycle.
 - SEARCH_TEXT, GIT_STATUS and Goose scenario execution.
 - Race-resistant filesystem operations and platform security review.

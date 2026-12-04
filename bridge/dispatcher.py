@@ -120,7 +120,7 @@ class Dispatcher:
             if target or set(args) != {"page_text"}:
                 raise ValueError("PROCESS_CODE_BLOCK_PAGE requires only arguments.page_text")
             page_text = args["page_text"]
-            if not isinstance(page_text, str) or len(page_text) > 60_000:
+            if not isinstance(page_text, str) or len(page_text.encode("utf-8")) > 60_000:
                 raise ValueError("page_text must be a string no longer than 60000 characters")
             if self.code_block_audit is None:
                 raise ValueError("Code-block audit journal is not configured")

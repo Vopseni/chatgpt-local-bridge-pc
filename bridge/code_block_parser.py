@@ -12,9 +12,9 @@ DEFAULT_MAX_BLOCK_CHARS = 32_768
 DEFAULT_MAX_BLOCKS = 32
 
 _BLOCK_ID = r"CLB-[A-Za-z0-9][A-Za-z0-9._:-]{0,59}"
-_BEGIN_LINE = re.compile(rf"^\\s*CLB-CODE-BEGIN\\s*\\|\\s*({_BLOCK_ID})\\s*$")
-_END_LINE = re.compile(rf"^\\s*CLB-CODE-END\\s*\\|\\s*({_BLOCK_ID})\\s*$")
-_MARKER_PREFIX = re.compile(r"^\\s*CLB-CODE-(?:BEGIN|END)\\b")
+_BEGIN_LINE = re.compile(rf"^\s*CLB-CODE-BEGIN\s*\|\s*({_BLOCK_ID})\s*$")
+_END_LINE = re.compile(rf"^\s*CLB-CODE-END\s*\|\s*({_BLOCK_ID})\s*$")
+_MARKER_PREFIX = re.compile(r"^\s*CLB-CODE-(?:BEGIN|END)\b")
 
 
 class CodeBlockParseError(ValueError):
@@ -52,6 +52,7 @@ def parse_code_blocks(
     seen_ids: set[str] = set()
     active_id: str | None = None
     body: list[str] = []
+    body_chars = 0
 
     for line_number, line in enumerate(page_text.splitlines(), start=1):
         begin = _BEGIN_LINE.fullmatch(line)
@@ -67,6 +68,7 @@ def parse_code_blocks(
                 raise CodeBlockParseError("Page contains more than the maximum number of blocks")
             active_id = block_id
             body = []
+            body_chars = 0
             continue
 
         if end:
@@ -75,23 +77,22 @@ def parse_code_blocks(
                 raise CodeBlockParseError(f"Unmatched end marker at line {line_number}")
             if block_id != active_id:
                 raise CodeBlockParseError(f"Block ID mismatch at line {line_number}")
-            content = "\\n".join(body)
-            if len(content) > max_block_chars:
-                raise CodeBlockParseError(f"Block {active_id} exceeds the size limit")
-            found.append(CodeBlock(block_id=active_id, content=content))
+            found.append(CodeBlock(block_id=active_id, content="\n".join(body)))
             seen_ids.add(active_id)
             active_id = None
             body = []
+            body_chars = 0
             continue
 
         if _MARKER_PREFIX.match(line):
             raise CodeBlockParseError(f"Malformed block marker at line {line_number}")
 
         if active_id is not None:
-            body.append(line)
-            # Check incrementally to avoid building an unbounded body.
-            if sum(map(len, body)) + max(0, len(body) - 1) > max_block_chars:
+            added = len(line) + (1 if body else 0)
+            body_chars += added
+            if body_chars > max_block_chars:
                 raise CodeBlockParseError(f"Block {active_id} exceeds the size limit")
+            body.append(line)
 
     if active_id is not None:
         raise CodeBlockParseError(f"Missing end marker for block {active_id}")

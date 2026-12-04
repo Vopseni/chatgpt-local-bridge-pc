@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Recorded accepted architecture decisions for JSON-first request transport, popup diagnostics, local policy management, deny-overrides-allow enforcement, policy-change safeguards, and future portable policy profiles in `docs/architecture-decisions.md`.
+
 - Added a popup action for `SYSTEM_STATUS` and verified its Chrome → Windows Native Messaging → WSL → CLI round trip on the development machine (`Linux`, Python `3.10.12`, `COMPLETED` / `AUTO_ALLOW`).
 - Verified the full Chrome popup PING round trip alongside SYSTEM_STATUS; updated project status and Native Messaging documentation.
 

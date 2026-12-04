@@ -103,4 +103,11 @@ def load_dispatcher(config_path: str) -> Dispatcher:
     except (OSError, ValueError) as exc:
         raise ConfigurationError(f"Invalid filesystem roots: {exc}") from exc
 
-    return Dispatcher(\n        path_policy,\n        AuditLog(audit_path),\n        max_read_bytes=max_read,\n        max_list_entries=max_list,\n        max_request_bytes=max_request,\n        code_block_audit=CodeBlockAuditLog(Path(audit_path).expanduser().with_name("code_blocks.jsonl")),\n    )
+    return Dispatcher(
+        path_policy,
+        AuditLog(audit_path),
+        max_read_bytes=max_read,
+        max_list_entries=max_list,
+        max_request_bytes=max_request,
+        code_block_audit=CodeBlockAuditLog(Path(audit_path).expanduser().with_name("code_blocks.jsonl")),
+    )

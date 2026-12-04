@@ -49,7 +49,7 @@ Run unit tests:
 python -m unittest discover -s tests -v
 ```
 
-See [architecture](docs/architecture.md), [security model](docs/security-model.md), [protocol](docs/protocol.md), and the [Native Messaging host notes](docs/native-messaging.md).
+See [architecture decisions](docs/architecture-decisions.md), [architecture](docs/architecture.md), [security model](docs/security-model.md), [protocol](docs/protocol.md), and the [Native Messaging host notes](docs/native-messaging.md).
 
 ## License
 

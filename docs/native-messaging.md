@@ -1,6 +1,6 @@
 # Windows Chrome Native Messaging Host
 
-**Status: end-to-end PING verified on the development Windows 10 + WSL2 machine on 2026-12-04.** The Chrome extension successfully exchanged a request and response through the Windows launcher, Python host, WSL and the CLB CLI. This verifies the transport and PING path on this machine; it does not mean the project is production-ready or tested on other machines.
+**Status: PING and SYSTEM_STATUS end-to-end verified on the development Windows 10 + WSL2 machine on 2026-12-04.** The Chrome extension successfully exchanged requests and responses through the Windows launcher, Python host, WSL and the CLB CLI. This verifies these two operations on this machine; it does not mean the project is production-ready or tested on other machines.
 
 ## Verified process layout
 
@@ -15,7 +15,7 @@ Chrome extension popup
   → response returned to the popup
 ```
 
-The popup currently connects directly to Native Messaging. It does not route PING through the extension service worker.
+The popup currently connects directly to Native Messaging. It does not route requests through the extension service worker.
 
 Chrome's Native Messaging manifest `path` must identify the executable host process. The manifest format does not provide an `args` array for passing a Python script and its configuration. Chrome starts the executable in `path` and supplies the calling extension origin as its first command-line argument; on Windows it also supplies `--parent-window=<handle>`. The launcher log recorded `Args count=2`, which is expected.
 
@@ -56,7 +56,28 @@ Python exited. ExitCode=0
 
 This confirms that Chrome launched the executable, the launcher started Python, a request frame was forwarded, a response was returned, and Python exited successfully. A separate manual PowerShell test had also returned the expected `COMPLETED` / `pong: true` response through the launcher and WSL CLI.
 
-The verified test is a successful PING round trip on the development machine. It does not verify every operation, security boundary, installer portability, or behavior on a clean second machine.
+## Verified SYSTEM_STATUS result
+
+After the PING check, the user clicked **Get SYSTEM STATUS** in the Chrome extension popup on 2026-12-04. The popup displayed **SYSTEM_STATUS successful** and returned:
+
+```json
+{
+  "protocol": "clb/1",
+  "type": "RESPONSE",
+  "request_id": "<request-id>",
+  "status": "COMPLETED",
+  "decision": "AUTO_ALLOW",
+  "result": {
+    "platform": "Linux",
+    "python": "3.10.12"
+  },
+  "error": null
+}
+```
+
+This confirms that a non-PING operation was dispatched and executed by the WSL backend and its response returned through Native Messaging to the popup. The reported platform and Python version describe the WSL execution environment, not Windows.
+
+The verified tests cover PING and SYSTEM_STATUS round trips on the development machine. They do not verify every operation, security boundary, installer portability, or behavior on a clean second machine.
 
 ## Native Messaging protocol and host behavior
 
@@ -101,7 +122,7 @@ After the installer reports success, completely exit and restart Chrome, open th
 
 ## Chrome extension
 
-The `extension/` directory contains a minimal Manifest V3 extension. Its popup has one explicit **Send PING** action and connects directly to `com.clbpc.native_host` using `chrome.runtime.connectNative`. It validates the response type and matching `request_id`, then requires `status: COMPLETED` and `result.pong: true` to display success.
+The `extension/` directory contains a minimal Manifest V3 extension. Its popup provides explicit **Send PING** and **Get SYSTEM STATUS** actions and connects directly to `com.clbpc.native_host` using `chrome.runtime.connectNative`. It validates the response type and matching `request_id`; PING additionally requires `result.pong: true`, while SYSTEM_STATUS requires `status: COMPLETED`.
 
 The extension requests only `nativeMessaging`; it has no content scripts, host permissions, or access to ChatGPT page content.
 
@@ -126,5 +147,5 @@ The example template is intentionally generic. Do not commit the generated confi
 - The host is not a security boundary against malware or a compromised Windows user account.
 - The host currently has no replay cache, request deduplication, interactive approval UI, or ChatGPT page integration.
 - The CLI's stdout is checked against the response size after process completion; stderr is discarded by the Python host. The Windows launcher forwards the Python host's stderr to Chrome's native-host diagnostics.
-- The PING transport path is verified only on the development Windows machine; a clean-machine installation test remains outstanding.
+- The PING and SYSTEM_STATUS paths are verified only on the development Windows machine; a clean-machine installation test remains outstanding.
 - Do not treat this host foundation as production-ready.

@@ -2,7 +2,7 @@
 
 **CLB PC** is a planned, portable local bridge between ChatGPT in a supported browser and a user's own computer.
 
-> **Project status: early MVP implementation.** The repository contains an initial Python read-only dispatcher, YAML configuration loader, local CLI and unit tests. It is not connected to Chrome or Native Messaging and is not production-ready.
+> **Project status: early MVP implementation.** The repository contains a Python read-only dispatcher, YAML configuration loader, local CLI, and an independently testable Windows Native Messaging host foundation. The host is not yet registered with Chrome, no extension is included, and the project is not production-ready.
 
 ## MVP capabilities
 
@@ -13,11 +13,13 @@
 - Canonical path checks against configured allowed and denied roots.
 - Append-only JSONL audit events; audit write failures prevent a response from being returned.
 - One-request stdin/stdout CLI for local development.
-- Unit tests for protocol, path restrictions, configuration and dispatch behavior.
+- Windows Native Messaging host foundation with length-prefixed framing, fixed WSL invocation, timeout, and response correlation checks.
+- Unit tests for protocol, path restrictions, configuration, dispatch, and Native Messaging framing.
 
 ## Not implemented yet
 
-- Chrome extension and Native Messaging hosts.
+- Chrome extension, Native Messaging host manifest, and Windows registry installation.
+- End-to-end Chrome → Windows → WSL → CLI round-trip verification.
 - Local approval UI and secure approval lifecycle.
 - SEARCH_TEXT, GIT_STATUS and Goose scenario execution.
 - Race-resistant filesystem operations and platform security review.
@@ -43,7 +45,7 @@ Run unit tests:
 python -m unittest discover -s tests -v
 ```
 
-See [architecture](docs/architecture.md), [security model](docs/security-model.md) and [protocol](docs/protocol.md).
+See [architecture](docs/architecture.md), [security model](docs/security-model.md), [protocol](docs/protocol.md), and the [Native Messaging host notes](docs/native-messaging.md).
 
 ## License
 

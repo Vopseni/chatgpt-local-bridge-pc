@@ -148,7 +148,7 @@ def invoke_wsl(payload: bytes, config: HostConfig) -> bytes:
             command,
             input=payload,
             stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
             timeout=config.timeout_seconds,
             check=False,
             shell=False,
@@ -161,15 +161,18 @@ def invoke_wsl(payload: bytes, config: HostConfig) -> bytes:
     if len(completed.stdout) > MAX_RESPONSE_BYTES:
         raise HostError("CLB response exceeds configured size limit")
     if not completed.stdout:
-        detail = completed.stderr.decode("utf-8", errors="replace")[:500].strip()
-        raise HostError(f"CLB returned no response{': ' + detail if detail else ''}")
+        raise HostError("CLB returned no response")
     try:
         response = json.loads(completed.stdout.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-        detail = completed.stderr.decode("utf-8", errors="replace")[:500].strip()
-        raise HostError(f"CLB returned invalid JSON{': ' + detail if detail else ''}") from exc
-    if not isinstance(response, dict) or response.get("type") != "RESPONSE":
-        raise HostError("CLB returned an invalid response envelope")
+        raise HostError("CLB returned invalid JSON") from exc
+    if (
+        not isinstance(response, dict)
+        or response.get("protocol") != "clb/1"
+        or response.get("type") != "RESPONSE"
+        or response.get("request_id") != decoded.get("request_id")
+    ):
+        raise HostError("CLB returned an invalid or mismatched response envelope")
     return completed.stdout.strip()
 
 

@@ -1,6 +1,7 @@
 # Local runtime configuration and secrets
 config/bridge.yaml
 config/scenarios.yaml
+native_host/host-config.json
 .env
 *.env
 

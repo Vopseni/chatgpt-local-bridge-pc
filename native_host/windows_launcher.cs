@@ -13,12 +13,31 @@ using System.Threading;
 
 internal static class Program
 {
+    private static readonly object LogLock = new object();
+    private static string DebugLogPath;
+
+    private static void LogDebug(string message)
+    {
+        try
+        {
+            lock (LogLock)
+            {
+                File.AppendAllText(DebugLogPath,
+                    DateTime.UtcNow.ToString("o") + " " + message + Environment.NewLine,
+                    Encoding.UTF8);
+            }
+        }
+        catch { }
+    }
+
     private static int Main(string[] args)
     {
         try
         {
             string installDirectory = Path.GetDirectoryName(
                 Assembly.GetExecutingAssembly().Location);
+            DebugLogPath = Path.Combine(installDirectory, "launcher-debug.log");
+            LogDebug("Launcher started. Args count=" + args.Length);
             string settingsPath = Path.Combine(installDirectory, "host-launcher.txt");
             string[] settings = File.ReadAllLines(settingsPath, Encoding.UTF8);
 
@@ -71,6 +90,7 @@ internal static class Program
                     return 1;
                 }
 
+                LogDebug("Python process started. PID=" + child.Id);
                 Stream chromeInput = Console.OpenStandardInput();
                 Stream chromeOutput = Console.OpenStandardOutput();
                 Stream chromeError = Console.OpenStandardError();
@@ -81,10 +101,19 @@ internal static class Program
                 {
                     try
                     {
-                        chromeInput.CopyTo(child.StandardInput.BaseStream);
+                        byte[] buffer = new byte[4096];
+                        int count;
+                        while ((count = chromeInput.Read(buffer, 0, buffer.Length)) > 0)
+                        {
+                            child.StandardInput.BaseStream.Write(buffer, 0, count);
+                            child.StandardInput.BaseStream.Flush();
+                            LogDebug("stdin bytes forwarded=" + count);
+                        }
+                        LogDebug("Chrome stdin reached EOF.");
                     }
                     catch (Exception ex)
                     {
+                        LogDebug("stdin forwarding failed: " + ex);
                         WriteError("stdin forwarding failed: " + ex.Message);
                     }
                     finally
@@ -99,8 +128,15 @@ internal static class Program
                 {
                     try
                     {
-                        child.StandardOutput.BaseStream.CopyTo(chromeOutput);
-                        chromeOutput.Flush();
+                        byte[] buffer = new byte[4096];
+                        int count;
+                        while ((count = child.StandardOutput.BaseStream.Read(buffer, 0, buffer.Length)) > 0)
+                        {
+                            chromeOutput.Write(buffer, 0, count);
+                            chromeOutput.Flush();
+                            LogDebug("stdout bytes forwarded=" + count);
+                        }
+                        LogDebug("Python stdout reached EOF.");
                     }
                     catch (Exception ex)
                     {
@@ -112,8 +148,15 @@ internal static class Program
                 {
                     try
                     {
-                        child.StandardError.BaseStream.CopyTo(chromeError);
-                        chromeError.Flush();
+                        byte[] buffer = new byte[4096];
+                        int count;
+                        while ((count = child.StandardError.BaseStream.Read(buffer, 0, buffer.Length)) > 0)
+                        {
+                            chromeError.Write(buffer, 0, count);
+                            chromeError.Flush();
+                            LogDebug("stderr bytes forwarded=" + count);
+                        }
+                        LogDebug("Python stderr reached EOF.");
                     }
                     catch (Exception ex)
                     {
@@ -128,6 +171,7 @@ internal static class Program
                 child.WaitForExit();
                 outputThread.Join();
                 errorThread.Join();
+                LogDebug("Python exited. ExitCode=" + child.ExitCode);
                 return child.ExitCode;
             }
         }

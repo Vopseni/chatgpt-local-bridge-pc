@@ -79,6 +79,10 @@ This confirms that a non-PING operation was dispatched and executed by the WSL b
 
 The verified tests cover PING and SYSTEM_STATUS round trips on the development machine. They do not verify every operation, security boundary, installer portability, or behavior on a clean second machine.
 
+## Verified Diagnostics popup after UI update
+
+On 2026-12-04, the user pulled the popup update, reloaded the unpacked extension in Chrome, expanded **Диагностика**, and ran both diagnostic actions from that section. The popup displayed **SYSTEM_STATUS successful** with `COMPLETED` / `AUTO_ALLOW`, `platform: Linux`, `python: 3.10.12`, followed by **PING successful** with `COMPLETED` / `AUTO_ALLOW` and `result.pong: true`. Both responses had `error: null`. This verifies the updated collapsible Diagnostics UI and both end-to-end paths on the same development machine. It is not a clean-machine or portability test.
+
 ## Native Messaging protocol and host behavior
 
 - Native Messaging frames use a 4-byte little-endian unsigned length followed by UTF-8 JSON.

@@ -6,9 +6,10 @@ const RESPONSE_DECISIONS = new Set(["AUTO_ALLOW", "REQUIRE_APPROVAL", "DENY"]);
 
 const pingButton = document.getElementById("ping");
 const systemStatusButton = document.getElementById("system-status");
+const pageReaderButton = document.getElementById("page-reader");
 const statusElement = document.getElementById("status");
 const resultElement = document.getElementById("result");
-const actionButtons = [pingButton, systemStatusButton];
+const actionButtons = [pingButton, systemStatusButton, pageReaderButton];
 
 function createRequest(operation, target = {}, args = {}) {
   return {
@@ -131,5 +132,83 @@ async function runOperation(operation) {
   }
 }
 
+// This function is serialized by chrome.scripting and runs in the ChatGPT page.
+// It returns only marked code-block text, never the surrounding conversation.
+function extractMarkedBlocksFromPage() {
+  const preferred = Array.from(document.querySelectorAll("pre code"));
+  const candidates = preferred.length
+    ? preferred
+    : Array.from(document.querySelectorAll("pre"));
+  const marked = [];
+
+  for (const element of candidates) {
+    const value = element.textContent || "";
+    if (value.includes("CLB-CODE-BEGIN") || value.includes("CLB-CODE-END")) {
+      marked.push(value);
+    }
+  }
+
+  const pageText = marked.join("\n");
+  if (pageText.length > 60_000) {
+    throw new Error("Marked code blocks exceed the 60000-character transfer limit");
+  }
+  return pageText;
+}
+
+async function runPageReader() {
+  actionButtons.forEach((item) => { item.disabled = true; });
+  statusElement.textContent = "Page Reader: проверка вкладки…";
+  resultElement.textContent = "";
+
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (!tab?.id || !tab.url) {
+      throw new Error("Не удалось определить активную вкладку");
+    }
+
+    const parsedUrl = new URL(tab.url);
+    const allowedHosts = new Set(["chatgpt.com", "chat.openai.com"]);
+    if (parsedUrl.protocol !== "https:" || !allowedHosts.has(parsedUrl.hostname)) {
+      throw new Error("Page Reader разрешён только на https://chatgpt.com или https://chat.openai.com");
+    }
+
+    const injected = await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      func: extractMarkedBlocksFromPage
+    });
+    const pageText = injected?.[0]?.result;
+    if (typeof pageText !== "string") {
+      throw new Error("Не удалось получить текст отмеченных блоков из DOM");
+    }
+    if (!pageText) {
+      statusElement.textContent = "CLB-блоки не найдены";
+      resultElement.textContent = "На странице ChatGPT нет блоков с маркерами CLB-CODE-BEGIN / CLB-CODE-END.";
+      return;
+    }
+
+    const request = createRequest("PROCESS_CODE_BLOCK_PAGE", {}, { page_text: pageText });
+    const response = await sendNativeRequest(request);
+    if (response.status !== "COMPLETED" || response.decision !== "AUTO_ALLOW") {
+      throw new Error(response.error?.message || "CLB отклонил обработку блока: " + response.status);
+    }
+
+    const result = response.result || {};
+    statusElement.textContent = "Page Reader: CLB обработал " + (result.count ?? 0) + " блок(ов)";
+    // Deliberately show metadata only; never echo code into the popup.
+    resultElement.textContent = JSON.stringify({
+      status: response.status,
+      decision: response.decision,
+      count: result.count,
+      block_ids: result.block_ids
+    }, null, 2);
+  } catch (error) {
+    statusElement.textContent = "Page Reader failed";
+    resultElement.textContent = error.message;
+  } finally {
+    actionButtons.forEach((item) => { item.disabled = false; });
+  }
+}
+
 pingButton.addEventListener("click", () => runOperation("PING"));
 systemStatusButton.addEventListener("click", () => runOperation("SYSTEM_STATUS"));
+pageReaderButton.addEventListener("click", runPageReader);

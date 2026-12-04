@@ -19,6 +19,7 @@ class DispatcherTests(unittest.TestCase):
         self.dispatcher = Dispatcher(
             PathPolicy([str(self.root)]),
             AuditLog(str(self.root / "audit.jsonl")),
+            code_block_audit=CodeBlockAuditLog(self.root / "code_blocks.jsonl"),
         )
 
     def tearDown(self):

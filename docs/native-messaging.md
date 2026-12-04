@@ -83,6 +83,17 @@ The verified tests cover PING and SYSTEM_STATUS round trips on the development m
 
 On 2026-12-04, the user pulled the popup update, reloaded the unpacked extension in Chrome, expanded **Диагностика**, and ran both diagnostic actions from that section. The popup displayed **SYSTEM_STATUS successful** with `COMPLETED` / `AUTO_ALLOW`, `platform: Linux`, `python: 3.10.12`, followed by **PING successful** with `COMPLETED` / `AUTO_ALLOW` and `result.pong: true`. Both responses had `error: null`. This verifies the updated collapsible Diagnostics UI and both end-to-end paths on the same development machine. It is not a clean-machine or portability test.
 
+## Verified shared JSON transport refactor
+
+After the shared popup transport refactor was pulled on 2026-12-04, the user reloaded the unpacked extension in Chrome and repeated both diagnostic checks. Both succeeded through the refactored `createRequest()` / `sendNativeRequest(request)` path:
+
+- PING: `COMPLETED`, `AUTO_ALLOW`, `result.pong: true`, `error: null`.
+- SYSTEM_STATUS: `COMPLETED`, `AUTO_ALLOW`, `result.platform: Linux`, `result.python: 3.10.12`, `error: null`.
+
+The refactor also validates the response envelope, including protocol, response type, matching request ID, allowed status and decision values, and the presence and shape of result/error. The popup still exposes only the two diagnostic actions; this test does not enable arbitrary operations or bypass WSL policy.
+
+The user ran `python -m unittest discover -s tests -v` after pulling the refactor: all 37 tests passed. These are backend/unit tests; they do not replace the Chrome end-to-end checks above.
+
 ## Native Messaging protocol and host behavior
 
 - Native Messaging frames use a 4-byte little-endian unsigned length followed by UTF-8 JSON.

@@ -2,10 +2,12 @@ const NATIVE_HOST_NAME = "com.clbpc.native_host";
 const NATIVE_TIMEOUT_MS = 15_000;
 
 const pingButton = document.getElementById("ping");
+const systemStatusButton = document.getElementById("system-status");
 const statusElement = document.getElementById("status");
 const resultElement = document.getElementById("result");
+const actionButtons = [pingButton, systemStatusButton];
 
-function sendNativePing() {
+function sendNativeRequest(operation) {
   return new Promise((resolve, reject) => {
     const requestId = crypto.randomUUID();
     let settled = false;
@@ -61,7 +63,7 @@ function sendNativePing() {
         protocol: "clb/1",
         type: "REQUEST",
         request_id: requestId,
-        operation: "PING",
+        operation,
         target: {},
         arguments: {}
       });
@@ -71,23 +73,27 @@ function sendNativePing() {
   });
 }
 
-pingButton.addEventListener("click", async () => {
-  pingButton.disabled = true;
-  statusElement.textContent = "Connecting…";
+async function runOperation(operation, button) {
+  actionButtons.forEach((item) => { item.disabled = true; });
+  statusElement.textContent = operation + " running…";
   resultElement.textContent = "";
 
   try {
-    const response = await sendNativePing();
-    if (response.status !== "COMPLETED" || response.result?.pong !== true) {
-      statusElement.textContent = "Host responded, but PING was not successful";
-    } else {
-      statusElement.textContent = "PING successful";
-    }
+    const response = await sendNativeRequest(operation);
+    const successful = response.status === "COMPLETED" &&
+      (operation !== "PING" || response.result?.pong === true);
+
+    statusElement.textContent = successful
+      ? operation + " successful"
+      : operation + " returned: " + response.status;
     resultElement.textContent = JSON.stringify(response, null, 2);
   } catch (error) {
-    statusElement.textContent = "Connection failed";
+    statusElement.textContent = operation + " failed";
     resultElement.textContent = error.message;
   } finally {
-    pingButton.disabled = false;
+    actionButtons.forEach((item) => { item.disabled = false; });
   }
-});
+}
+
+pingButton.addEventListener("click", () => runOperation("PING", pingButton));
+systemStatusButton.addEventListener("click", () => runOperation("SYSTEM_STATUS", systemStatusButton));

@@ -126,7 +126,7 @@ After the installer reports success, completely exit and restart Chrome, open th
 
 ## Chrome extension
 
-The `extension/` directory contains a minimal Manifest V3 extension. Its popup groups the explicit **PING** and **SYSTEM_STATUS** checks inside a collapsible **Диагностика** (Diagnostics) section. The popup connects directly to `com.clbpc.native_host` using `chrome.runtime.connectNative`. It validates the response type and matching `request_id`; PING additionally requires `result.pong: true`, while SYSTEM_STATUS requires `status: COMPLETED`. These controls are diagnostic actions, not a separate button for every backend operation.
+The `extension/` directory contains a minimal Manifest V3 extension. Its popup groups the explicit **PING** and **SYSTEM_STATUS** checks inside a collapsible **Диагностика** (Diagnostics) section. The popup connects directly to `com.clbpc.native_host` using `chrome.runtime.connectNative`. The shared Native Messaging transport accepts a complete CLB request envelope and validates the response protocol/type, matching `request_id`, status, policy decision, and presence/shape of `result` and `error`. PING and SYSTEM_STATUS are diagnostic callers that build their own request envelopes; the transport does not select or authorize operations. PING additionally requires `result.pong: true`, while SYSTEM_STATUS requires `status: COMPLETED`. These controls are diagnostic actions, not a separate button for every backend operation.
 
 The extension requests only `nativeMessaging`; it has no content scripts, host permissions, or access to ChatGPT page content.
 

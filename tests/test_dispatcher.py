@@ -84,8 +84,8 @@ class DispatcherTests(unittest.TestCase):
             code_block_registry=registry,
         )
         page_text = (
-            "CLB-CODE-BEGIN | CLB-REPEAT-001\\n"
-            "echo same\\n"
+            "CLB-CODE-BEGIN | CLB-REPEAT-001\n"
+            "echo same\n"
             "CLB-CODE-END | CLB-REPEAT-001"
         )
         first = dispatcher.handle(self.request("PROCESS_CODE_BLOCK_PAGE", arguments={"page_text": page_text}))
@@ -104,7 +104,7 @@ class DispatcherTests(unittest.TestCase):
             code_block_registry=registry,
         )
         def page(body):
-            return f"CLB-CODE-BEGIN | CLB-REUSE-001\\n{body}\\nCLB-CODE-END | CLB-REUSE-001"
+            return f"CLB-CODE-BEGIN | CLB-REUSE-001\n{body}\nCLB-CODE-END | CLB-REUSE-001"
         dispatcher.handle(self.request("PROCESS_CODE_BLOCK_PAGE", arguments={"page_text": page("echo one")}))
         second = dispatcher.handle(self.request("PROCESS_CODE_BLOCK_PAGE", arguments={"page_text": page("echo two")}))
         self.assertEqual(second["result"]["new"], 0)

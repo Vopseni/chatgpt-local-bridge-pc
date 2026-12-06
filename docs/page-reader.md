@@ -17,8 +17,8 @@ It then injects a self-contained function with `chrome.scripting.executeScript`.
 3. A one-shot function extracts marked code text from assistant-turn `code` elements.
 4. The popup sends a `PROCESS_CODE_BLOCK_PAGE` request through Native Messaging.
 5. The WSL backend runs the strict parser and metadata-only processor.
-6. The backend returns only the count and block IDs. It does not return code bodies.
-7. The persistent registry records each validated block ID and SHA-256 fingerprint in `code_block_registry.json`; the lifecycle journal records metadata-only events in `code_blocks.jsonl`, next to the configured operational audit log.
+6. The backend returns the count, block IDs, persistent sequence numbers, and per-block statuses. It does not return code bodies.
+7. The persistent registry records each validated block ID, SHA-256 fingerprint, and sequence number in `code_block_registry.json`; the lifecycle journal records metadata-only events in `code_blocks.jsonl`, next to the configured operational audit log.
 
 ## Code block authoring contract
 

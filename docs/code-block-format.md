@@ -17,7 +17,7 @@ This specification defines the authoring convention and the validation boundary.
 
 Every newly authored block MUST use this structure:
 
-\`\`\`text
+```text
 CLB-CODE-BEGIN | CLB-<UUIDv4>
 TARGET: <target>
 ACTION: <action>
@@ -25,7 +25,7 @@ ACTION: <action>
 <block body>
 
 CLB-CODE-END | CLB-<same UUIDv4>
-\`\`\`
+```
 
 Requirements:
 
@@ -39,21 +39,21 @@ Requirements:
 
 ## 3. Identifier convention
 
-For every newly authored block, the assistant MUST provide a UUID version 4 identifier with the project prefix \`CLB-\`.
+For every newly authored block, the assistant MUST provide a UUID version 4 identifier with the project prefix `CLB-`.
 
 Canonical shape:
 
-\`\`\`text
+```text
 CLB-xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx
-\`\`\`
+```
 
-The UUID text uses hexadecimal characters; the version nibble is \`4\`; the variant nibble is one of \`8\`, \`9\`, \`a\`, or \`b\`.
+The UUID text uses hexadecimal characters; the version nibble is `4`; the variant nibble is one of `8`, `9`, `a`, or `b`.
 
 Example (illustrative only; do not reuse):
 
-\`\`\`text
+```text
 CLB-550e8400-e29b-41d4-a716-446655440000
-\`\`\`
+```
 
 Authoring rules:
 
@@ -81,10 +81,10 @@ The registry migrates the existing version-1 format to version 2. Existing entri
 
 The recommended headers describe intended context and purpose:
 
-\`\`\`text
+```text
 TARGET: Ubuntu-22.04
 ACTION: DIAGNOSTIC
-\`\`\`
+```
 
 They are descriptive metadata, not authorization. They do not grant permission to execute commands or bypass policy.
 
@@ -102,9 +102,9 @@ Only marked blocks in assistant turns are eligible. Ordinary prose and user-auth
 
 The persistent registry associates a block ID with a SHA-256 fingerprint, a stable sequence number, and lifecycle metadata. It stores metadata only, never block bodies.
 
-- \`NEW\`: this ID and body fingerprint have not previously been registered.
-- \`ALREADY_SEEN\`: this ID is already registered with the same body fingerprint.
-- \`CONFLICT\`: this ID exists but the submitted body fingerprint differs.
+- `NEW`: this ID and body fingerprint have not previously been registered.
+- `ALREADY_SEEN`: this ID is already registered with the same body fingerprint.
+- `CONFLICT`: this ID exists but the submitted body fingerprint differs.
 
 A conflict MUST NOT be bypassed by resending changed content with the same ID. Give changed/new content a fresh identifier.
 

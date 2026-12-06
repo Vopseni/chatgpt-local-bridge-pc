@@ -162,8 +162,7 @@ function extractMarkedBlocksFromPage() {
         "data-message-id",
         "data-turn-id",
         "data-turn",
-        "data-author",
-        "aria-label"
+        "data-author"
       ]) {
         const value = current.getAttribute?.(name);
         if (value) attributes[name] = value.slice(0, 120);

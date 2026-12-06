@@ -24,6 +24,7 @@ class ProcessedCodeBlock:
     block: CodeBlock
     status: str
     sha256: str
+    sequence: int | None
 
 
 class CodeBlockJournal(Protocol):
@@ -79,10 +80,11 @@ def process_code_block_page(
     processed: list[ProcessedCodeBlock] = []
     for block in blocks:
         if registry is None:
-            registration = {"status": "NEW", "sha256": ""}
+            registration = {"status": "NEW", "sha256": "", "sequence": None}
         else:
             registration = registry.register(block.block_id, block.content)
         registry_status = registration["status"]
+        sequence = registration["sequence"]
         event = {
             "NEW": "BLOCK_DETECTED",
             "ALREADY_SEEN": "BLOCK_ALREADY_SEEN",
@@ -96,6 +98,7 @@ def process_code_block_page(
             integrity="VALID",
             request_id=request_id,
             error_code=None if registry_status == "NEW" else registry_status,
+            sequence=sequence,
         )
         if registry_status == "NEW":
             journal.record(
@@ -105,7 +108,10 @@ def process_code_block_page(
                 status="VALIDATED",
                 integrity="VALID",
                 request_id=request_id,
+                sequence=sequence,
             )
-        processed.append(ProcessedCodeBlock(block, registry_status, registration["sha256"]))
+        processed.append(
+            ProcessedCodeBlock(block, registry_status, registration["sha256"], sequence)
+        )
 
     return processed

@@ -9,6 +9,7 @@ from typing import Any
 
 from .audit import AuditLog
 from .code_block_audit import CodeBlockAuditLog
+from .code_block_registry import CodeBlockRegistry
 from .code_block_processor import process_code_block_page
 from .paths import PathDenied, PathPolicy
 from .policy import decide
@@ -25,6 +26,7 @@ class Dispatcher:
         max_list_entries: int = 5000,
         max_request_bytes: int = MAX_REQUEST_BYTES,
         code_block_audit: CodeBlockAuditLog | None = None,
+        code_block_registry: CodeBlockRegistry | None = None,
     ):
         self.paths = paths
         self.audit = audit
@@ -32,6 +34,7 @@ class Dispatcher:
         self.max_list_entries = max_list_entries
         self.max_request_bytes = max_request_bytes
         self.code_block_audit = code_block_audit
+        self.code_block_registry = code_block_registry
 
     def handle(self, raw: bytes | str) -> dict[str, Any]:
         started = time.monotonic()
@@ -129,8 +132,16 @@ class Dispatcher:
                 journal=self.code_block_audit,
                 source="chrome",
                 request_id=request_id,
+                registry=self.code_block_registry,
             )
-            return {"count": len(blocks), "block_ids": [block.block_id for block in blocks]}
+            return {
+                "count": len(blocks),
+                "block_ids": [item.block.block_id for item in blocks],
+                "new": sum(item.status == "NEW" for item in blocks),
+                "already_seen": sum(item.status == "ALREADY_SEEN" for item in blocks),
+                "conflicts": sum(item.status == "CONFLICT" for item in blocks),
+                "statuses": [{"block_id": item.block.block_id, "status": item.status} for item in blocks],
+            }
         if operation == "LIST_FILES":
             if set(target) != {"path"} or set(args) - {"max_entries"}:
                 raise ValueError("Invalid LIST_FILES fields")

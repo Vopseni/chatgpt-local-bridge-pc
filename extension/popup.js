@@ -424,7 +424,11 @@ async function runPageReader() {
       status: response.status,
       decision: response.decision,
       count: result.count,
-      block_ids: result.block_ids
+      new: result.new,
+      already_seen: result.already_seen,
+      conflicts: result.conflicts,
+      block_ids: result.block_ids,
+      statuses: result.statuses
     }, null, 2);
     updateCopyButton();
   } catch (error) {

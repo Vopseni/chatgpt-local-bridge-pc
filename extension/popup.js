@@ -158,7 +158,9 @@ function extractMarkedBlocksFromPage() {
   const assistantMessages = Array.from(
     document.querySelectorAll('[data-message-author-role="assistant"]')
   );
-  const allCodeBlocks = Array.from(document.querySelectorAll("pre code"));
+  // ChatGPT's current code renderer may use a standalone <code> element
+  // inside nested <div>s rather than the traditional <pre><code> structure.
+  const allCodeBlocks = Array.from(document.querySelectorAll("code"));
   const allPreformatted = Array.from(document.querySelectorAll("pre"));
   const hasMarker = (element) => {
     const value = element.textContent || "";
@@ -218,7 +220,7 @@ function extractMarkedBlocksFromPage() {
       const value = node.getAttribute?.(name);
       if (value) attributes[name] = value.slice(0, 120);
     }
-    const descendants = Array.from(node.querySelectorAll("pre code"));
+    const descendants = Array.from(node.querySelectorAll("code"));
     return {
       tag: node.tagName?.toLowerCase() || "unknown",
       attributes,
@@ -336,6 +338,7 @@ function extractMarkedBlocksFromPage() {
   };
 
   const assistantTurnCodeBlocks = allCodeBlocks.filter(belongsToAssistantTurn);
+  // Match markers on the actual code element, whether or not it is wrapped in <pre>.
   const marked = assistantTurnCodeBlocks.filter(hasMarker)
     .map((element) => element.textContent || "");
   const assistantCodeBlocks = assistantTurnCodeBlocks.length;

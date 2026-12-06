@@ -38,7 +38,7 @@ class CodeBlockProcessorTests(unittest.TestCase):
         self.assertEqual(blocks[0].block.content, "echo secret-code-must-not-be-logged")
         records = self.records()
         self.assertEqual([r["event"] for r in records], ["BLOCK_DETECTED", "BLOCK_VALIDATED"])
-        self.assertEqual([r["status"] for r in records], ["DETECTED", "VALIDATED"])
+        self.assertEqual([r["status"] for r in records], ["NEW", "VALIDATED"])
         self.assertTrue(all(r["request_id"].endswith("0001") for r in records))
         self.assertNotIn("secret-code", self.path.read_text(encoding="utf-8"))
 

@@ -72,8 +72,9 @@ class DispatcherTests(unittest.TestCase):
         self.assertEqual(response["result"]["conflicts"], 0)
         self.assertEqual(response["result"]["statuses"][0]["sequence"], 1)
         journal = journal_path.read_text(encoding="utf-8")
-        self.assertIn("BLOCK_VALIDATED", journal)
-        self.assertIn('"sequence":1', journal)
+        journal_records = [json.loads(line) for line in journal.splitlines()]
+        self.assertIn("BLOCK_VALIDATED", [record["event"] for record in journal_records])
+        self.assertEqual([record["sequence"] for record in journal_records], [1, 1])
         self.assertNotIn("do-not-return-or-log", journal)
         self.assertNotIn("do-not-return-or-log", json.dumps(response))
 

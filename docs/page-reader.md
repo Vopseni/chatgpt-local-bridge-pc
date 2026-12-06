@@ -18,7 +18,7 @@ It then injects a self-contained function with `chrome.scripting.executeScript`.
 4. The popup sends a `PROCESS_CODE_BLOCK_PAGE` request through Native Messaging.
 5. The WSL backend runs the strict parser and metadata-only processor.
 6. The backend returns only the count and block IDs. It does not return code bodies.
-7. The code-block journal records lifecycle metadata in `code_blocks.jsonl`, next to the configured operational audit log.
+7. The persistent registry records each validated block ID and SHA-256 fingerprint in `code_block_registry.json`; the lifecycle journal records metadata-only events in `code_blocks.jsonl`, next to the configured operational audit log.
 
 ## Permissions
 
@@ -35,7 +35,10 @@ There are no `host_permissions`, persistent content scripts, or automatic page o
 - Only marked code blocks are extracted from code elements; ordinary page text is ignored.
 - Transfer request size is capped at 60,000 serialized UTF-8 bytes.
 - The backend re-validates marker structure, matching IDs, duplicate IDs, count and block-size limits.
-- The code body exists transiently in the browser-to-backend request so it can be parsed. It is not written to the operational audit log or code-block journal, and it is not returned in the response.
+- The code body exists transiently in the browser-to-backend request so it can be parsed and fingerprinted. It is not written to the operational audit log, lifecycle journal, or registry, and it is not returned in the response.
+- The registry persists across Chrome and CLB restarts. A repeated ID with the same SHA-256 is reported as `ALREADY_SEEN`; the same ID with a different SHA-256 is reported as `CONFLICT`. Neither case is treated as a new block.
+- Registry updates are serialized across backend processes and written atomically. An unreadable or corrupt registry fails closed.
+- The Page Reader result includes `new`, `already_seen`, and `conflicts` counts plus per-block statuses. `VALIDATED` means parsed and registered only; it does not mean code was submitted or executed.
 - Malformed or ambiguous blocks fail closed.
 - The operation does not execute commands, write files, or change system state.
 

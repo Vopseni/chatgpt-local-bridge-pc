@@ -83,7 +83,11 @@ def process_code_block_page(
         else:
             registration = registry.register(block.block_id, block.content)
         registry_status = registration["status"]
-        event = {"NEW": "BLOCK_DETECTED", "ALREADY_SEEN": "BLOCK_ALREADY_SEEN", "CONFLICT": "BLOCK_CONFLICT"}[registry_status]
+        event = {
+            "NEW": "BLOCK_DETECTED",
+            "ALREADY_SEEN": "BLOCK_ALREADY_SEEN",
+            "CONFLICT": "BLOCK_CONFLICT",
+        }[registry_status]
         journal.record(
             event=event,
             block_id=block.block_id,
@@ -95,13 +99,13 @@ def process_code_block_page(
         )
         if registry_status == "NEW":
             journal.record(
-            event="BLOCK_VALIDATED",
-            block_id=block.block_id,
-            source=source,
-            status="VALIDATED",
-            integrity="VALID",
-            request_id=request_id,
-        )
+                event="BLOCK_VALIDATED",
+                block_id=block.block_id,
+                source=source,
+                status="VALIDATED",
+                integrity="VALID",
+                request_id=request_id,
+            )
         processed.append(ProcessedCodeBlock(block, registry_status, registration["sha256"]))
 
     return processed

@@ -52,3 +52,8 @@ These counters help distinguish a changed ChatGPT DOM selector from a code-block
 ## Important limitation
 
 The popup action is a manual development/test trigger. It proves only that a user-invoked browser extension can extract a marked block and deliver it to the local backend. It does **not** provide assistant-initiated access to the user's computer, and it must not be presented as if it did.
+
+
+### Assistant turn identification
+
+The Page Reader identifies assistant turns using the current ChatGPT DOM structure: the response-content branch and a sibling `.turn-action-controls` toolbar inside the same turn wrapper. It additionally requires the toolbar to contain an accessible `Прочитать вслух` or `Read aloud` button. If either structural signal is missing, extraction fails closed. It then extracts only marked code blocks inside the response-content branch; it does not execute code.

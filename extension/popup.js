@@ -149,6 +149,40 @@ function extractMarkedBlocksFromPage() {
   const markedElements = Array.from(document.querySelectorAll("body *"))
     .filter((element) => element.children.length === 0 && hasMarker(element));
 
+  // Return structural metadata only, never text or HTML content.
+  const describeAncestors = (element) => {
+    const chain = [];
+    let current = element;
+    while (current && current !== document.body && chain.length < 12) {
+      const attributes = {};
+      for (const name of [
+        "role",
+        "data-testid",
+        "data-message-author-role",
+        "data-message-id",
+        "data-turn-id",
+        "data-turn",
+        "data-author",
+        "aria-label"
+      ]) {
+        const value = current.getAttribute?.(name);
+        if (value) attributes[name] = value.slice(0, 120);
+      }
+      chain.push({
+        tag: current.tagName?.toLowerCase() || "unknown",
+        attributes,
+        classes: typeof current.className === "string"
+          ? current.className.split(/\\s+/).filter(Boolean).slice(0, 8)
+          : []
+      });
+      current = current.parentElement;
+    }
+    return chain;
+  };
+  const markedBlockAncestors = (markedCodeBlocks[0] || markedPreformatted[0])
+    ? describeAncestors(markedCodeBlocks[0] || markedPreformatted[0])
+    : [];
+
   const marked = [];
   let assistantCodeBlocks = 0;
   let assistantMarkedCodeBlocks = 0;
@@ -182,7 +216,8 @@ function extractMarkedBlocksFromPage() {
       allCodeBlocks: allCodeBlocks.length,
       markedCodeBlocks: markedCodeBlocks.length,
       markedPreformatted: markedPreformatted.length,
-      markedElements: markedElements.length
+      markedElements: markedElements.length,
+      markedBlockAncestors
     }
   };
 }

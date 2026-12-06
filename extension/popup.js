@@ -153,7 +153,7 @@ function extractMarkedBlocksFromPage() {
   const describeAncestors = (element) => {
     const chain = [];
     let current = element;
-    while (current && current !== document.body && chain.length < 12) {
+    while (current && current !== document.body && chain.length < 30) {
       const attributes = {};
       for (const name of [
         "role",

@@ -35,7 +35,7 @@ class CodeBlockProcessorTests(unittest.TestCase):
             page, journal=self.journal, request_id="00000000-0000-4000-8000-000000000001"
         )
         self.assertEqual(len(blocks), 1)
-        self.assertEqual(blocks[0].content, "echo secret-code-must-not-be-logged")
+        self.assertEqual(blocks[0].block.content, "echo secret-code-must-not-be-logged")
         records = self.records()
         self.assertEqual([r["event"] for r in records], ["BLOCK_DETECTED", "BLOCK_VALIDATED"])
         self.assertEqual([r["status"] for r in records], ["DETECTED", "VALIDATED"])
@@ -48,7 +48,7 @@ class CodeBlockProcessorTests(unittest.TestCase):
             "CLB-CODE-BEGIN | CLB-TWO\nb\nCLB-CODE-END | CLB-TWO"
         )
         blocks = process_code_block_page(page, journal=self.journal)
-        self.assertEqual([b.block_id for b in blocks], ["CLB-ONE", "CLB-TWO"])
+        self.assertEqual([b.block.block_id for b in blocks], ["CLB-ONE", "CLB-TWO"])
         records = self.records()
         self.assertEqual(
             [(r["event"], r["block_id"]) for r in records],

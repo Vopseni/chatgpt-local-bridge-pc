@@ -358,6 +358,10 @@ function extractMarkedBlocksFromPage() {
       markedPreformatted: markedPreformatted.length,
       markedElements: markedElements.length,
       markedBlockAncestors,
+      // Describe marker-bearing leaf nodes and their ancestors without collecting text or HTML.
+      markedElementStructures: markedElements.slice(0, 5).map((element) => ({
+        ancestors: describeAncestors(element)
+      })),
       nearbyStructure,
       actionControlsByAncestorDepth
     }

@@ -6,7 +6,10 @@ This module validates and journals blocks. It never executes block contents.
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 from typing import Protocol
+
+from .code_block_registry import CodeBlockRegistry
 
 from .code_block_parser import CodeBlock, CodeBlockParseError, parse_code_blocks
 
@@ -14,6 +17,13 @@ _BEGIN_ID = re.compile(
     r"^\s*CLB-CODE-BEGIN\s*\|\s*(CLB-[A-Za-z0-9][A-Za-z0-9._:-]{0,59})\s*$",
     re.MULTILINE,
 )
+
+
+@dataclass(frozen=True)
+class ProcessedCodeBlock:
+    block: CodeBlock
+    status: str
+    sha256: str
 
 
 class CodeBlockJournal(Protocol):
@@ -37,7 +47,8 @@ def process_code_block_page(
     request_id: str | None = None,
     max_block_chars: int = 32_768,
     max_blocks: int = 32,
-) -> list[CodeBlock]:
+    registry: CodeBlockRegistry | None = None,
+) -> list[ProcessedCodeBlock]:
     """Parse a page, journal each valid block, and return validated blocks.
 
     On a parse failure, a rejection event is written only if exactly one
@@ -65,16 +76,25 @@ def process_code_block_page(
             )
         raise
 
+    processed: list[ProcessedCodeBlock] = []
     for block in blocks:
+        if registry is None:
+            registration = {"status": "NEW", "sha256": ""}
+        else:
+            registration = registry.register(block.block_id, block.content)
+        registry_status = registration["status"]
+        event = {"NEW": "BLOCK_DETECTED", "ALREADY_SEEN": "BLOCK_ALREADY_SEEN", "CONFLICT": "BLOCK_CONFLICT"}[registry_status]
         journal.record(
-            event="BLOCK_DETECTED",
+            event=event,
             block_id=block.block_id,
             source=source,
-            status="DETECTED",
-            integrity="NOT_CHECKED",
+            status=registry_status,
+            integrity="VALID",
             request_id=request_id,
+            error_code=None if registry_status == "NEW" else registry_status,
         )
-        journal.record(
+        if registry_status == "NEW":
+            journal.record(
             event="BLOCK_VALIDATED",
             block_id=block.block_id,
             source=source,
@@ -82,5 +102,6 @@ def process_code_block_page(
             integrity="VALID",
             request_id=request_id,
         )
+        processed.append(ProcessedCodeBlock(block, registry_status, registration["sha256"]))
 
-    return blocks
+    return processed

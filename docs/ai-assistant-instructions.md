@@ -9,7 +9,7 @@ These instructions are intended to be copied into an AI assistant's project inst
 
 When the user asks for code intended to be read by ChatGPT Local Bridge (CLB), use the exact block format below. Do not wrap the block in a different format or rename its markers.
 
-\`\`\`text
+```text
 CLB-CODE-BEGIN | CLB-<UUIDv4>
 TARGET: <target>
 ACTION: <action>
@@ -17,12 +17,12 @@ ACTION: <action>
 <code or other intended block content>
 
 CLB-CODE-END | CLB-<same UUIDv4>
-\`\`\`
+```
 
 ### Identifier generation
 
 - Generate a fresh UUIDv4-shaped identifier for every new block.
-- Prefix it with \`CLB-\`.
+- Prefix it with `CLB-`.
 - Use the exact same identifier in BEGIN and END.
 - Do not reuse IDs from earlier blocks, other windows, or other conversations.
 - Do not use a sequential number instead of the UUID.
@@ -32,17 +32,17 @@ CLB-CODE-END | CLB-<same UUIDv4>
 
 UUIDv4 shape:
 
-\`\`\`text
+```text
 xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx
-\`\`\`
+```
 
-Here, hexadecimal digits are used; the version position is \`4\`, and the variant position is \`8\`, \`9\`, \`a\`, or \`b\`.
+Here, hexadecimal digits are used; the version position is `4`, and the variant position is `8`, `9`, `a`, or `b`.
 
 Example only — never copy this example ID into a real block:
 
-\`\`\`text
+```text
 CLB-550e8400-e29b-41d4-a716-446655440000
-\`\`\`
+```
 
 A language model can produce a UUIDv4-shaped identifier, but it is not a cryptographic random-number generator and cannot promise cryptographic entropy or absolute uniqueness. Treat the ID as a correlation/deduplication key, not as a secret or security token. CLB's persistent registry is the authority for duplicate and conflict detection.
 
@@ -58,10 +58,10 @@ A language model can produce a UUIDv4-shaped identifier, but it is not a cryptog
 
 Use truthful descriptive headers, for example:
 
-\`\`\`text
+```text
 TARGET: Ubuntu-22.04
 ACTION: DIAGNOSTIC
-\`\`\`
+```
 
 These headers describe intent. They do not authorize execution and do not override CLB policy.
 
@@ -71,9 +71,9 @@ The user explicitly invokes Page Reader. It extracts eligible marked code elemen
 
 The backend parses and validates block structure, then consults a persistent registry. Typical statuses are:
 
-- \`NEW\` — first registration of this ID and body fingerprint;
-- \`ALREADY_SEEN\` — same ID and same body were registered before;
-- \`CONFLICT\` — same ID exists with different body content.
+- `NEW` — first registration of this ID and body fingerprint;
+- `ALREADY_SEEN` — same ID and same body were registered before;
+- `CONFLICT` — same ID exists with different body content.
 
 CLB assigns a persistent sequence number when a block is first registered. The assistant must not guess or maintain this global counter.
 

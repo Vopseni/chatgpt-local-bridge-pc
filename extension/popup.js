@@ -172,7 +172,7 @@ function extractMarkedBlocksFromPage() {
         tag: current.tagName?.toLowerCase() || "unknown",
         attributes,
         classes: typeof current.className === "string"
-          ? current.className.split(/\\s+/).filter(Boolean).slice(0, 8)
+          ? current.className.trim().split(" ").filter(Boolean).slice(0, 8)
           : []
       });
       current = current.parentElement;

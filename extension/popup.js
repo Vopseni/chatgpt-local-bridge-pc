@@ -8,12 +8,24 @@ const pingButton = document.getElementById("ping");
 const systemStatusButton = document.getElementById("system-status");
 const pageReaderButton = document.getElementById("page-reader");
 const statusElement = document.getElementById("status");
+const connectionStatusElement = document.getElementById("connection-status");
 const resultElement = document.getElementById("result");
 const copyResultButton = document.getElementById("copy-result");
 const actionButtons = [pingButton, systemStatusButton, pageReaderButton];
 
 function updateCopyButton() {
   copyResultButton.disabled = !resultElement.textContent.trim();
+}
+
+function setConnectionStatus(connected) {
+  connectionStatusElement.textContent = connected ? "Подключено" : "Не подключено";
+  connectionStatusElement.classList.toggle("connected", connected);
+  connectionStatusElement.classList.toggle("disconnected", !connected);
+}
+
+function showNativeConnectionError(error) {
+  const message = String(error?.message || error || "");
+  return /native host|native messaging|cannot connect|disconnected|timed out/i.test(message);
 }
 
 async function copyResultToClipboard() {
@@ -135,6 +147,7 @@ async function runOperation(operation) {
   try {
     const request = createRequest(operation);
     const response = await sendNativeRequest(request);
+    setConnectionStatus(true);
     const successful = response.status === "COMPLETED" &&
       (operation !== "PING" || response.result?.pong === true);
 
@@ -144,6 +157,7 @@ async function runOperation(operation) {
     resultElement.textContent = JSON.stringify(response, null, 2);
     updateCopyButton();
   } catch (error) {
+    if (showNativeConnectionError(error)) setConnectionStatus(false);
     statusElement.textContent = operation + " failed";
     resultElement.textContent = error.message;
     updateCopyButton();
@@ -413,6 +427,7 @@ async function runPageReader() {
       throw new Error("Запрос с CLB-блоками превышает безопасный лимит передачи 60000 байт");
     }
     const response = await sendNativeRequest(request);
+    setConnectionStatus(true);
     if (response.status !== "COMPLETED" || response.decision !== "AUTO_ALLOW") {
       throw new Error(response.error?.message || "CLB отклонил обработку блока: " + response.status);
     }
@@ -432,6 +447,7 @@ async function runPageReader() {
     }, null, 2);
     updateCopyButton();
   } catch (error) {
+    if (showNativeConnectionError(error)) setConnectionStatus(false);
     statusElement.textContent = "Page Reader failed";
     resultElement.textContent = error.message;
     updateCopyButton();

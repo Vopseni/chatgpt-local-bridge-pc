@@ -182,6 +182,52 @@ function extractMarkedBlocksFromPage() {
     ? describeAncestors(markedCodeBlocks[0] || markedPreformatted[0])
     : [];
 
+  // Inspect only the structural neighborhood around the likely turn wrapper.
+  // No text, HTML, arbitrary attributes, or message contents are collected.
+  const describeNode = (node) => {
+    const attributes = {};
+    for (const name of [
+      "role",
+      "data-testid",
+      "data-message-author-role",
+      "data-message-id",
+      "data-turn-id",
+      "data-turn",
+      "data-author"
+    ]) {
+      const value = node.getAttribute?.(name);
+      if (value) attributes[name] = value.slice(0, 120);
+    }
+    const descendants = Array.from(node.querySelectorAll("pre code"));
+    return {
+      tag: node.tagName?.toLowerCase() || "unknown",
+      attributes,
+      classes: typeof node.className === "string"
+        ? node.className.trim().split(" ").filter(Boolean).slice(0, 8)
+        : [],
+      childCount: node.children?.length || 0,
+      codeBlockCount: descendants.length,
+      containsMarker: hasMarker(node)
+    };
+  };
+  const nearbyStructure = [];
+  const markedElement = markedCodeBlocks[0] || markedPreformatted[0];
+  if (markedElement) {
+    let current = markedElement;
+    let depth = 0;
+    while (current && current !== document.body && depth < 30) {
+      if (depth >= 16 && depth <= 22) {
+        nearbyStructure.push({
+          depth,
+          node: describeNode(current),
+          children: Array.from(current.children || []).slice(0, 12).map(describeNode)
+        });
+      }
+      current = current.parentElement;
+      depth += 1;
+    }
+  }
+
   const marked = [];
   let assistantCodeBlocks = 0;
   let assistantMarkedCodeBlocks = 0;
@@ -216,7 +262,8 @@ function extractMarkedBlocksFromPage() {
       markedCodeBlocks: markedCodeBlocks.length,
       markedPreformatted: markedPreformatted.length,
       markedElements: markedElements.length,
-      markedBlockAncestors
+      markedBlockAncestors,
+      nearbyStructure
     }
   };
 }

@@ -75,7 +75,7 @@ The backend parses and validates block structure, then consults a persistent reg
 - `ALREADY_SEEN` — same ID and same body were registered before;
 - `CONFLICT` — same ID exists with different body content.
 
-CLB assigns a persistent sequence number when a block is first registered. The assistant must not guess or maintain this global counter.
+CLB assigns a persistent sequence number when a block is first registered and returns it with the block status. The assistant must not guess or maintain this global counter.
 
 ## Safety and truthful reporting
 

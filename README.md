@@ -21,7 +21,7 @@
 - Verified both diagnostic actions from the updated collapsible **Диагностика** popup section in Chrome (development machine, 2026-12-04).
 - Re-verified PING and SYSTEM_STATUS after the shared JSON transport refactor; all 37 Python unit tests passed (development Windows 10 + WSL2, 2026-12-04).
 - Metadata-only code-block lifecycle journal at `~/.local/state/clb/code_blocks.jsonl` (next to the operational audit log); request payloads and code bodies are not written to either audit log.
-- Persistent code-block registry stores IDs and SHA-256 fingerprints, not code bodies.
+- Persistent code-block registry stores IDs, SHA-256 fingerprints, and stable sequence numbers, not code bodies.
 - Unit tests for protocol, path restrictions, configuration, dispatch, code-block parsing/processing, and Native Messaging framing.
 
 ## Not implemented or not yet verified

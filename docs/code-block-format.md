@@ -71,9 +71,11 @@ Authoring rules:
 
 The assistant does not maintain a global counter and MUST NOT invent a block sequence number.
 
-On first successful registration, CLB assigns and persists a monotonically increasing local sequence number associated with the block ID. The sequence number is CLB metadata; it need not appear in the assistant-authored markers.
+On first successful registration, CLB assigns and persists a monotonically increasing local sequence number associated with the block ID. The sequence number is CLB metadata; it need not appear in the assistant-authored markers. Page Reader returns the sequence alongside each block's ID and status, and the metadata-only lifecycle journal records it.
 
-The registry is authoritative for the sequence. Separate browser windows, tabs, conversations, and assistant instances share the local CLB registry for that user installation.
+The registry is authoritative for the sequence. Separate browser windows, tabs, conversations, and assistant instances share the local CLB registry for that user installation. Allocation is performed while holding the registry's cross-process lock, so concurrent registrations receive distinct numbers.
+
+The registry migrates the existing version-1 format to version 2. Existing entries are assigned numbers in ascending `first_seen` timestamp order; if timestamps are equal, block ID is used as a stable tie-breaker. This reconstructs the best available order from the metadata already stored. New entries continue from the next number.
 
 ## 5. TARGET and ACTION headers
 
@@ -98,7 +100,7 @@ Only marked blocks in assistant turns are eligible. Ordinary prose and user-auth
 
 ## 7. Registry outcomes
 
-The persistent registry associates a block ID with a SHA-256 fingerprint of its body and lifecycle metadata.
+The persistent registry associates a block ID with a SHA-256 fingerprint, a stable sequence number, and lifecycle metadata. It stores metadata only, never block bodies.
 
 - \`NEW\`: this ID and body fingerprint have not previously been registered.
 - \`ALREADY_SEEN\`: this ID is already registered with the same body fingerprint.

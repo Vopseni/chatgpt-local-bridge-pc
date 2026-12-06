@@ -54,19 +54,23 @@ class CodeBlockRegistry:
             # v1 had no sequence numbers. Reconstruct the best available
             # historical order from first_seen; use block_id as a stable
             # tie-breaker for timestamps with identical millisecond precision.
+            for block_id, entry in records.items():
+                if (
+                    not isinstance(block_id, str)
+                    or not _ID_PATTERN.fullmatch(block_id)
+                    or not isinstance(entry, dict)
+                    or not isinstance(entry.get("sha256"), str)
+                    or not re.fullmatch(r"[0-9a-f]{64}", entry["sha256"])
+                    or not isinstance(entry.get("first_seen"), str)
+                ):
+                    raise ValueError("Registry entry is invalid")
             ordered_ids = sorted(
                 records,
-                key=lambda block_id: (
-                    records[block_id].get("first_seen", "") if isinstance(records[block_id], dict) else "",
-                    block_id,
-                ),
+                key=lambda block_id: (records[block_id]["first_seen"], block_id),
             )
             migrated: dict[str, Any] = {}
             for sequence, block_id in enumerate(ordered_ids, start=1):
-                entry = records[block_id]
-                if not isinstance(entry, dict) or not isinstance(entry.get("sha256"), str):
-                    raise ValueError("Registry entry is invalid")
-                migrated[block_id] = dict(entry, sequence=sequence)
+                migrated[block_id] = dict(records[block_id], sequence=sequence)
             return migrated, len(migrated) + 1
 
         if version != 2 or not isinstance(loaded.get("next_sequence"), int):

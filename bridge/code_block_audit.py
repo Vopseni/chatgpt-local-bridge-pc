@@ -60,6 +60,7 @@ class CodeBlockAuditLog:
         integrity: str = "NOT_CHECKED",
         request_id: str | None = None,
         error_code: str | None = None,
+        sequence: int | None = None,
     ) -> None:
         """Append one lifecycle event. Payload/code fields are not supported."""
         if event not in _ALLOWED_EVENTS:
@@ -70,6 +71,10 @@ class CodeBlockAuditLog:
             raise ValueError("Unsupported code-block status")
         if integrity not in _ALLOWED_INTEGRITY:
             raise ValueError("Unsupported integrity value")
+        if sequence is not None and (
+            not isinstance(sequence, int) or isinstance(sequence, bool) or sequence < 1
+        ):
+            raise ValueError("sequence must be a positive integer")
 
         record: dict[str, Any] = {
             "timestamp": datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z"),
@@ -84,9 +89,13 @@ class CodeBlockAuditLog:
             ("action", action),
             ("request_id", request_id),
             ("error_code", error_code),
+            ("sequence", sequence),
         ):
             if value is not None:
-                record[field] = self._token(value, field)
+                if field == "sequence":
+                    record[field] = value
+                else:
+                    record[field] = self._token(value, field)
 
         payload = (json.dumps(record, ensure_ascii=False, sort_keys=True) + "\n").encode("utf-8")
         flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND

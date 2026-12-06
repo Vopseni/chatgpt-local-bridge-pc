@@ -17,6 +17,8 @@ from typing import Any
 
 _ALLOWED_EVENTS = frozenset({
     "BLOCK_DETECTED",
+    "BLOCK_ALREADY_SEEN",
+    "BLOCK_CONFLICT",
     "BLOCK_VALIDATED",
     "BLOCK_REJECTED",
     "BLOCK_SUBMITTED",
@@ -25,7 +27,7 @@ _ALLOWED_EVENTS = frozenset({
 })
 _ALLOWED_INTEGRITY = frozenset({"VALID", "INVALID", "NOT_CHECKED"})
 _ALLOWED_STATUSES = frozenset({
-    "DETECTED", "VALIDATED", "REJECTED", "SUBMITTED", "COMPLETED", "FAILED",
+    "DETECTED", "VALIDATED", "REJECTED", "NEW", "ALREADY_SEEN", "CONFLICT", "SUBMITTED", "COMPLETED", "FAILED",
 })
 _ID_PATTERN = re.compile(r"^CLB-[A-Za-z0-9][A-Za-z0-9._:-]{0,59}$")
 _TOKEN_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$")

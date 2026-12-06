@@ -9,7 +9,24 @@ const systemStatusButton = document.getElementById("system-status");
 const pageReaderButton = document.getElementById("page-reader");
 const statusElement = document.getElementById("status");
 const resultElement = document.getElementById("result");
+const copyResultButton = document.getElementById("copy-result");
 const actionButtons = [pingButton, systemStatusButton, pageReaderButton];
+
+function updateCopyButton() {
+  copyResultButton.disabled = !resultElement.textContent.trim();
+}
+
+async function copyResultToClipboard() {
+  const value = resultElement.textContent;
+  if (!value.trim()) return;
+  try {
+    await navigator.clipboard.writeText(value);
+    statusElement.textContent = "Сообщение скопировано в буфер обмена";
+  } catch (error) {
+    statusElement.textContent = "Не удалось скопировать сообщение";
+    // Keep the original result visible so it can still be selected manually.
+  }
+}
 
 function createRequest(operation, target = {}, args = {}) {
   return {
@@ -113,6 +130,7 @@ async function runOperation(operation) {
   actionButtons.forEach((item) => { item.disabled = true; });
   statusElement.textContent = operation + " running…";
   resultElement.textContent = "";
+  updateCopyButton();
 
   try {
     const request = createRequest(operation);
@@ -124,9 +142,11 @@ async function runOperation(operation) {
       ? operation + " successful"
       : operation + " returned: " + response.status;
     resultElement.textContent = JSON.stringify(response, null, 2);
+    updateCopyButton();
   } catch (error) {
     statusElement.textContent = operation + " failed";
     resultElement.textContent = error.message;
+    updateCopyButton();
   } finally {
     actionButtons.forEach((item) => { item.disabled = false; });
   }
@@ -377,6 +397,7 @@ async function runPageReader() {
         message: "Маркерные блоки в сообщениях ассистента не обнаружены. Ниже — счётчики DOM; содержимое сообщений не передаётся.",
         ...extraction.diagnostics
       }, null, 2);
+      updateCopyButton();
       return;
     }
 
@@ -398,9 +419,11 @@ async function runPageReader() {
       count: result.count,
       block_ids: result.block_ids
     }, null, 2);
+    updateCopyButton();
   } catch (error) {
     statusElement.textContent = "Page Reader failed";
     resultElement.textContent = error.message;
+    updateCopyButton();
   } finally {
     actionButtons.forEach((item) => { item.disabled = false; });
   }
@@ -409,3 +432,4 @@ async function runPageReader() {
 pingButton.addEventListener("click", () => runOperation("PING"));
 systemStatusButton.addEventListener("click", () => runOperation("SYSTEM_STATUS"));
 pageReaderButton.addEventListener("click", runPageReader);
+copyResultButton.addEventListener("click", copyResultToClipboard);

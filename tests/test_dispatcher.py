@@ -7,6 +7,7 @@ from pathlib import Path
 
 from bridge.audit import AuditLog
 from bridge.code_block_audit import CodeBlockAuditLog
+from bridge.code_block_registry import CodeBlockRegistry
 from bridge.dispatcher import Dispatcher
 from bridge.paths import PathPolicy
 
@@ -53,7 +54,7 @@ class DispatcherTests(unittest.TestCase):
             PathPolicy([str(self.root)]),
             AuditLog(str(self.root / "audit.jsonl")),
             code_block_audit=CodeBlockAuditLog(journal_path),
-            code_block_registry=__import__("bridge.code_block_registry", fromlist=["CodeBlockRegistry"]).CodeBlockRegistry(self.root / "registry.json"),
+            code_block_registry=CodeBlockRegistry(self.root / "registry.json"),
         )
         page_text = (
             "CLB-CODE-BEGIN | CLB-TEST-001\n"
@@ -73,6 +74,43 @@ class DispatcherTests(unittest.TestCase):
         self.assertIn("BLOCK_VALIDATED", journal)
         self.assertNotIn("do-not-return-or-log", journal)
         self.assertNotIn("do-not-return-or-log", json.dumps(response))
+
+    def test_process_code_block_page_deduplicates_across_requests(self):
+        registry = CodeBlockRegistry(self.root / "persistent-registry.json")
+        dispatcher = Dispatcher(
+            PathPolicy([str(self.root)]),
+            AuditLog(str(self.root / "dedup-audit.jsonl")),
+            code_block_audit=CodeBlockAuditLog(self.root / "dedup-blocks.jsonl"),
+            code_block_registry=registry,
+        )
+        page_text = (
+            "CLB-CODE-BEGIN | CLB-REPEAT-001\\n"
+            "echo same\\n"
+            "CLB-CODE-END | CLB-REPEAT-001"
+        )
+        first = dispatcher.handle(self.request("PROCESS_CODE_BLOCK_PAGE", arguments={"page_text": page_text}))
+        second = dispatcher.handle(self.request("PROCESS_CODE_BLOCK_PAGE", arguments={"page_text": page_text}))
+        self.assertEqual(first["result"]["new"], 1)
+        self.assertEqual(second["result"]["new"], 0)
+        self.assertEqual(second["result"]["already_seen"], 1)
+        self.assertEqual(second["result"]["conflicts"], 0)
+
+    def test_process_code_block_page_reports_changed_content_conflict(self):
+        registry = CodeBlockRegistry(self.root / "conflict-registry.json")
+        dispatcher = Dispatcher(
+            PathPolicy([str(self.root)]),
+            AuditLog(str(self.root / "conflict-audit.jsonl")),
+            code_block_audit=CodeBlockAuditLog(self.root / "conflict-blocks.jsonl"),
+            code_block_registry=registry,
+        )
+        def page(body):
+            return f"CLB-CODE-BEGIN | CLB-REUSE-001\\n{body}\\nCLB-CODE-END | CLB-REUSE-001"
+        dispatcher.handle(self.request("PROCESS_CODE_BLOCK_PAGE", arguments={"page_text": page("echo one")}))
+        second = dispatcher.handle(self.request("PROCESS_CODE_BLOCK_PAGE", arguments={"page_text": page("echo two")}))
+        self.assertEqual(second["result"]["new"], 0)
+        self.assertEqual(second["result"]["already_seen"], 0)
+        self.assertEqual(second["result"]["conflicts"], 1)
+        self.assertEqual(second["result"]["statuses"][0]["status"], "CONFLICT")
 
     def test_process_code_block_page_rejects_unmarked_arguments(self):
         response = self.dispatcher.handle(self.request(

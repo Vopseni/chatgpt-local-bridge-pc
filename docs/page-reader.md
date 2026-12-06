@@ -47,7 +47,7 @@ When no marked block is found, the popup displays counters only (no message text
 - `assistantMarkedCodeBlocks`: marked code/preformatted elements inside assistant containers;
 - `allCodeBlocks`, `markedCodeBlocks`, `markedPreformatted`, and `markedElements`: page-wide diagnostic counts.
 
-These counters help distinguish a changed ChatGPT DOM selector from a code-block markup mismatch. They are displayed locally in the extension popup and are not sent to the backend or written to the audit log.
+These counters help distinguish a changed ChatGPT DOM selector from a code-block markup mismatch. Additional structural diagnostics include the marked block's ancestor chain, a limited view of nearby child structure, and action controls (buttons / role=button) found inside ancestors of the marked block. For those controls, only technical attributes such as `aria-label`, `title`, `data-testid`, `role`, element classes, and a shallow parent-wrapper description are collected; message text, code contents, HTML, and arbitrary attributes are not collected. They are displayed locally in the extension popup and are not sent to the backend or written to the audit log.
 
 ## Important limitation
 

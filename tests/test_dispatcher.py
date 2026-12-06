@@ -53,6 +53,7 @@ class DispatcherTests(unittest.TestCase):
             PathPolicy([str(self.root)]),
             AuditLog(str(self.root / "audit.jsonl")),
             code_block_audit=CodeBlockAuditLog(journal_path),
+            code_block_registry=__import__("bridge.code_block_registry", fromlist=["CodeBlockRegistry"]).CodeBlockRegistry(self.root / "registry.json"),
         )
         page_text = (
             "CLB-CODE-BEGIN | CLB-TEST-001\n"
@@ -64,7 +65,10 @@ class DispatcherTests(unittest.TestCase):
         ))
         self.assertEqual(response["status"], "COMPLETED")
         self.assertEqual(response["decision"], "AUTO_ALLOW")
-        self.assertEqual(response["result"], {"count": 1, "block_ids": ["CLB-TEST-001"]})
+        self.assertEqual(response["result"]["count"], 1)
+        self.assertEqual(response["result"]["new"], 1)
+        self.assertEqual(response["result"]["already_seen"], 0)
+        self.assertEqual(response["result"]["conflicts"], 0)
         journal = journal_path.read_text(encoding="utf-8")
         self.assertIn("BLOCK_VALIDATED", journal)
         self.assertNotIn("do-not-return-or-log", journal)
@@ -75,7 +79,8 @@ class DispatcherTests(unittest.TestCase):
             "PROCESS_CODE_BLOCK_PAGE", arguments={"page_text": "ordinary text"}
         ))
         self.assertEqual(response["status"], "COMPLETED")
-        self.assertEqual(response["result"], {"count": 0, "block_ids": []})
+        self.assertEqual(response["result"]["count"], 0)
+        self.assertEqual(response["result"]["new"], 0)
 
     def test_read_file_line_range(self):
         response = self.dispatcher.handle(self.request(

@@ -286,24 +286,40 @@ function extractMarkedBlocksFromPage() {
     }
   }
 
-  const marked = [];
-  let assistantCodeBlocks = 0;
-  let assistantMarkedCodeBlocks = 0;
-
-  for (const message of assistantMessages) {
-    const preferred = Array.from(message.querySelectorAll("pre code"));
-    const candidates = preferred.length
-      ? preferred
-      : Array.from(message.querySelectorAll("pre"));
-    assistantCodeBlocks += candidates.length;
-
-    for (const element of candidates) {
-      if (hasMarker(element)) {
-        assistantMarkedCodeBlocks += 1;
-        marked.push(element.textContent || "");
+  // Current ChatGPT DOM places the assistant response and its action toolbar
+  // as sibling children of one turn wrapper. The toolbar has the semantic
+  // class "turn-action-controls" and an accessible Read aloud button.
+  // Require both signals; fail closed if the UI structure changes.
+  const belongsToAssistantTurn = (element) => {
+    let current = element;
+    let depth = 0;
+    while (current && current !== document.body && depth < 30) {
+      const toolbar = Array.from(current.children || []).find((child) =>
+        child.classList?.contains("turn-action-controls")
+      );
+      if (toolbar) {
+        const hasReadAloud = Array.from(
+          toolbar.querySelectorAll('button, [role="button"]')
+        ).some((control) => {
+          const label = (control.getAttribute("aria-label") || "").trim().toLowerCase();
+          return label === "прочитать вслух" || label === "read aloud";
+        });
+        const isInResponseContent = Array.from(current.children || []).some(
+          (child) => child !== toolbar && child.contains(element)
+        );
+        return hasReadAloud && isInResponseContent;
       }
+      current = current.parentElement;
+      depth += 1;
     }
-  }
+    return false;
+  };
+
+  const assistantTurnCodeBlocks = allCodeBlocks.filter(belongsToAssistantTurn);
+  const marked = assistantTurnCodeBlocks.filter(hasMarker)
+    .map((element) => element.textContent || "");
+  const assistantCodeBlocks = assistantTurnCodeBlocks.length;
+  const assistantMarkedCodeBlocks = marked.length;
 
   const pageText = marked.join("\n");
   if (pageText.length > 60_000) {
@@ -314,6 +330,7 @@ function extractMarkedBlocksFromPage() {
     pageText,
     diagnostics: {
       assistantMessages: assistantMessages.length,
+      assistantTurnCodeBlocks: assistantCodeBlocks,
       assistantCodeBlocks,
       assistantMarkedCodeBlocks,
       allCodeBlocks: allCodeBlocks.length,

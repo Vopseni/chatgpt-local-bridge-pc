@@ -8,13 +8,13 @@ The extension popup checks that the active tab is HTTPS on exactly one of:
 - `chatgpt.com`
 - `chat.openai.com`
 
-It then injects a self-contained function with `chrome.scripting.executeScript`. The function inspects only message containers marked with `data-message-author-role="assistant"`, then examines code elements under `pre`. It returns only text containing a CLB begin/end marker. User-message code and surrounding conversation text are ignored. If ChatGPT changes this DOM attribute, extraction fails closed (no blocks found).
+It then injects a self-contained function with `chrome.scripting.executeScript`. The function inspects only message containers marked with `data-message-author-role="assistant"`, then examines standalone `code` elements. It returns only text containing a CLB begin/end marker. User-message code and surrounding conversation text are ignored. If ChatGPT changes this DOM attribute, extraction fails closed (no blocks found).
 
 ## Data flow
 
 1. The user explicitly invokes **Прочитать CLB-блок на этой странице** in the extension popup.
 2. The popup validates the active tab origin.
-3. A one-shot function extracts marked code text from `pre code` (or `pre` as a fallback).
+3. A one-shot function extracts marked code text from assistant-turn `code` elements.
 4. The popup sends a `PROCESS_CODE_BLOCK_PAGE` request through Native Messaging.
 5. The WSL backend runs the strict parser and metadata-only processor.
 6. The backend returns only the count and block IDs. It does not return code bodies.

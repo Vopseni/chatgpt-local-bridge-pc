@@ -39,6 +39,16 @@ There are no `host_permissions`, persistent content scripts, or automatic page o
 - Malformed or ambiguous blocks fail closed.
 - The operation does not execute commands, write files, or change system state.
 
+## DOM extraction diagnostics
+
+When no marked block is found, the popup displays counters only (no message text or code):
+- `assistantMessages`: message containers matching the current assistant-role selector;
+- `assistantCodeBlocks`: code/preformatted elements inspected inside those containers;
+- `assistantMarkedCodeBlocks`: marked code/preformatted elements inside assistant containers;
+- `allCodeBlocks`, `markedCodeBlocks`, `markedPreformatted`, and `markedElements`: page-wide diagnostic counts.
+
+These counters help distinguish a changed ChatGPT DOM selector from a code-block markup mismatch. They are displayed locally in the extension popup and are not sent to the backend or written to the audit log.
+
 ## Important limitation
 
 The popup action is a manual development/test trigger. It proves only that a user-invoked browser extension can extract a marked block and deliver it to the local backend. It does **not** provide assistant-initiated access to the user's computer, and it must not be presented as if it did.

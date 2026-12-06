@@ -24,9 +24,9 @@ It then injects a self-contained function with `chrome.scripting.executeScript`.
 
 The authoritative syntax and identifier rules are documented in [CLB Code Block Format Specification](code-block-format.md). A standalone, copyable set of model-facing rules is available in [AI Assistant Instructions](ai-assistant-instructions.md).
 
-For newly authored blocks, assistants MUST use a fresh UUIDv4-shaped ID prefixed with `CLB-`, with the exact same value in BEGIN and END. The assistant must not assign the global sequence number; CLB assigns it on first registration. The model-facing instruction is portable and must not rely on conversation memory.
+For newly authored blocks, assistants MUST use a fresh UUIDv4-shaped ID prefixed with `CLB-`, with the exact same value in BEGIN and END. The assistant must not assign the global sequence number; CLB assigns it on first registration and returns it with the per-block status. The model-facing instruction is portable and must not rely on conversation memory.
 
-The current parser intentionally retains its established identifier grammar for backward compatibility; it accepts UUIDv4 IDs but does not yet enforce UUIDv4 as a parser-level requirement. The parser independently validates marker structure and registry identity. The registry remains authoritative for duplicate and changed-content detection.
+The current parser intentionally retains its established identifier grammar for backward compatibility; it accepts UUIDv4 IDs but does not yet enforce UUIDv4 as a parser-level requirement. The parser independently validates marker structure and registry identity. The registry remains authoritative for duplicate and changed-content detection. Registry format version 1 is migrated to version 2; existing entries receive stable sequence numbers based on their stored first-seen timestamps, with block ID as a tie-breaker. New registrations receive the next sequence under the cross-process registry lock.
 
 ## Permissions
 
@@ -46,7 +46,7 @@ There are no `host_permissions`, persistent content scripts, or automatic page o
 - The code body exists transiently in the browser-to-backend request so it can be parsed and fingerprinted. It is not written to the operational audit log, lifecycle journal, or registry, and it is not returned in the response.
 - The registry persists across Chrome and CLB restarts. A repeated ID with the same SHA-256 is reported as `ALREADY_SEEN`; the same ID with a different SHA-256 is reported as `CONFLICT`. Neither case is treated as a new block.
 - Registry updates are serialized across backend processes and written atomically. An unreadable or corrupt registry fails closed.
-- The Page Reader result includes `new`, `already_seen`, and `conflicts` counts plus per-block statuses. `VALIDATED` means parsed and registered only; it does not mean code was submitted or executed.
+- The Page Reader result includes `new`, `already_seen`, and `conflicts` counts plus per-block statuses containing each block ID, its persistent sequence number, and its status. `VALIDATED` means parsed and registered only; it does not mean code was submitted or executed.
 - Malformed or ambiguous blocks fail closed.
 - The operation does not execute commands, write files, or change system state.
 

@@ -70,8 +70,10 @@ class DispatcherTests(unittest.TestCase):
         self.assertEqual(response["result"]["new"], 1)
         self.assertEqual(response["result"]["already_seen"], 0)
         self.assertEqual(response["result"]["conflicts"], 0)
+        self.assertEqual(response["result"]["statuses"][0]["sequence"], 1)
         journal = journal_path.read_text(encoding="utf-8")
         self.assertIn("BLOCK_VALIDATED", journal)
+        self.assertIn('"sequence":1', journal)
         self.assertNotIn("do-not-return-or-log", journal)
         self.assertNotIn("do-not-return-or-log", json.dumps(response))
 
@@ -91,9 +93,11 @@ class DispatcherTests(unittest.TestCase):
         first = dispatcher.handle(self.request("PROCESS_CODE_BLOCK_PAGE", arguments={"page_text": page_text}))
         second = dispatcher.handle(self.request("PROCESS_CODE_BLOCK_PAGE", arguments={"page_text": page_text}))
         self.assertEqual(first["result"]["new"], 1)
+        self.assertEqual(first["result"]["statuses"][0]["sequence"], 1)
         self.assertEqual(second["result"]["new"], 0)
         self.assertEqual(second["result"]["already_seen"], 1)
         self.assertEqual(second["result"]["conflicts"], 0)
+        self.assertEqual(second["result"]["statuses"][0]["sequence"], 1)
 
     def test_process_code_block_page_reports_changed_content_conflict(self):
         registry = CodeBlockRegistry(self.root / "conflict-registry.json")
@@ -111,6 +115,7 @@ class DispatcherTests(unittest.TestCase):
         self.assertEqual(second["result"]["already_seen"], 0)
         self.assertEqual(second["result"]["conflicts"], 1)
         self.assertEqual(second["result"]["statuses"][0]["status"], "CONFLICT")
+        self.assertEqual(second["result"]["statuses"][0]["sequence"], 1)
 
     def test_process_code_block_page_rejects_unmarked_arguments(self):
         response = self.dispatcher.handle(self.request(

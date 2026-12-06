@@ -1,6 +1,7 @@
 import json
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from bridge.code_block_registry import CodeBlockRegistry
@@ -45,6 +46,15 @@ class CodeBlockRegistryTests(unittest.TestCase):
         result = restarted.register("CLB-ONE", "echo one")
         self.assertEqual(result["status"], "ALREADY_SEEN")
         self.assertEqual(result["sequence"], 1)
+
+    def test_concurrent_new_registrations_receive_distinct_sequences(self):
+        block_ids = [f"CLB-CONCURRENT-{index}" for index in range(8)]
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            results = list(pool.map(
+                lambda block_id: self.registry.register(block_id, f"body {block_id}"),
+                block_ids,
+            ))
+        self.assertEqual(sorted(result["sequence"] for result in results), list(range(1, 9)))
 
     def test_v1_registry_migrates_and_preserves_existing_entries(self):
         legacy = {

@@ -265,14 +265,20 @@ function extractMarkedBlocksFromPage() {
     let current = markedElement;
     let depth = 0;
     while (current && current !== document.body && depth < 30) {
-      if (depth >= 8 && depth <= 29) {
+      if (depth >= 12 && depth <= 24) {
         const controls = Array.from(
           current.querySelectorAll('button, [role="button"]')
+        );
+        const labelledControls = controls.filter((control) =>
+          control.hasAttribute("aria-label") ||
+          control.hasAttribute("title") ||
+          control.hasAttribute("data-testid")
         );
         actionControlsByAncestorDepth.push({
           depth,
           controlCount: controls.length,
-          controls: controls.slice(0, 16).map(describeActionControl)
+          labelledControlCount: labelledControls.length,
+          controls: labelledControls.slice(0, 8).map(describeActionControl)
         });
       }
       current = current.parentElement;

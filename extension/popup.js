@@ -133,23 +133,37 @@ async function runOperation(operation) {
 }
 
 // This function is serialized by chrome.scripting and runs in the ChatGPT page.
-// It returns only marked code-block text, never the surrounding conversation.
+// It returns only marked code-block text plus non-sensitive extraction counters.
 function extractMarkedBlocksFromPage() {
   const assistantMessages = Array.from(
     document.querySelectorAll('[data-message-author-role="assistant"]')
   );
+  const allCodeBlocks = Array.from(document.querySelectorAll("pre code"));
+  const allPreformatted = Array.from(document.querySelectorAll("pre"));
+  const hasMarker = (element) => {
+    const value = element.textContent || "";
+    return value.includes("CLB-CODE-BEGIN") || value.includes("CLB-CODE-END");
+  };
+  const markedCodeBlocks = allCodeBlocks.filter(hasMarker);
+  const markedPreformatted = allPreformatted.filter(hasMarker);
+  const markedElements = Array.from(document.querySelectorAll("body *"))
+    .filter((element) => element.children.length === 0 && hasMarker(element));
+
   const marked = [];
+  let assistantCodeBlocks = 0;
+  let assistantMarkedCodeBlocks = 0;
 
   for (const message of assistantMessages) {
     const preferred = Array.from(message.querySelectorAll("pre code"));
     const candidates = preferred.length
       ? preferred
       : Array.from(message.querySelectorAll("pre"));
+    assistantCodeBlocks += candidates.length;
 
     for (const element of candidates) {
-      const value = element.textContent || "";
-      if (value.includes("CLB-CODE-BEGIN") || value.includes("CLB-CODE-END")) {
-        marked.push(value);
+      if (hasMarker(element)) {
+        assistantMarkedCodeBlocks += 1;
+        marked.push(element.textContent || "");
       }
     }
   }
@@ -158,7 +172,19 @@ function extractMarkedBlocksFromPage() {
   if (pageText.length > 60_000) {
     throw new Error("Marked code blocks exceed the 60000-character transfer limit");
   }
-  return pageText;
+
+  return {
+    pageText,
+    diagnostics: {
+      assistantMessages: assistantMessages.length,
+      assistantCodeBlocks,
+      assistantMarkedCodeBlocks,
+      allCodeBlocks: allCodeBlocks.length,
+      markedCodeBlocks: markedCodeBlocks.length,
+      markedPreformatted: markedPreformatted.length,
+      markedElements: markedElements.length
+    }
+  };
 }
 
 async function runPageReader() {
@@ -182,13 +208,18 @@ async function runPageReader() {
       target: { tabId: tab.id },
       func: extractMarkedBlocksFromPage
     });
-    const pageText = injected?.[0]?.result;
-    if (typeof pageText !== "string") {
-      throw new Error("Не удалось получить текст отмеченных блоков из DOM");
+    const extraction = injected?.[0]?.result;
+    if (!extraction || typeof extraction.pageText !== "string" ||
+        !extraction.diagnostics || typeof extraction.diagnostics !== "object") {
+      throw new Error("Не удалось получить результаты диагностики DOM");
     }
+    const pageText = extraction.pageText;
     if (!pageText) {
-      statusElement.textContent = "CLB-блоки не найдены";
-      resultElement.textContent = "На странице ChatGPT нет блоков с маркерами CLB-CODE-BEGIN / CLB-CODE-END.";
+      statusElement.textContent = "Page Reader: блоки не найдены";
+      resultElement.textContent = JSON.stringify({
+        message: "Маркерные блоки в сообщениях ассистента не обнаружены. Ниже — счётчики DOM; содержимое сообщений не передаётся.",
+        ...extraction.diagnostics
+      }, null, 2);
       return;
     }
 

@@ -12,23 +12,32 @@
     <h1>ChatGPT Local Bridge PC</h1>
     <p class="description">Локальный мост между ChatGPT и компьютером</p>
 
-    <section class="page-reader">
-      <button id="page-reader" type="button">Прочитать CLB-блок на этой странице</button>
-      <p class="note">Работает только на открытой странице ChatGPT. Читает отмеченные блоки кода из DOM и передаёт их в локальный CLB для проверки.</p>
+    <section class="connection-panel" aria-live="polite">
+      <span class="connection-label">Связь с локальным CLB</span>
+      <p id="connection-status" class="connection-status disconnected">Не подключено</p>
     </section>
 
+    <section class="page-reader">
+      <button id="page-reader" class="primary-action" type="button">Прочитать блоки</button>
+      <p class="note">Читает только CLB-блоки в текущей открытой странице ChatGPT. Код не исполняется.</p>
+    </section>
+
+    <p id="status" class="operation-status" role="status" aria-live="polite">Ожидание команды</p>
+
+    <details id="result-details" class="result-details">
+      <summary>Результат и подробности</summary>
+      <pre id="result" aria-label="Ответ"></pre>
+      <button id="copy-result" class="copy-action" type="button" disabled>Копировать JSON</button>
+    </details>
+
     <details class="diagnostics">
-      <summary>Диагностика</summary>
+      <summary>Диагностика и системные проверки</summary>
       <div class="diagnostics-actions">
         <button id="ping" type="button">Проверить связь (PING)</button>
         <button id="system-status" type="button">Состояние системы (SYSTEM_STATUS)</button>
       </div>
-      <p class="note">PING проверяет связь с мостом. SYSTEM_STATUS показывает операционную систему и версию Python backend.</p>
+      <p class="note">PING проверяет Native Messaging и локальный CLB. SYSTEM_STATUS показывает операционную систему и версию Python backend.</p>
     </details>
-
-    <p id="status" role="status" aria-live="polite">Не подключено</p>
-    <pre id="result" aria-label="Ответ"></pre>
-    <button id="copy-result" type="button" disabled>Копировать сообщение в буфер обмена</button>
   </main>
 </body>
 </html>

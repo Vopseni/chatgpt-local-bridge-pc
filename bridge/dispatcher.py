@@ -140,7 +140,14 @@ class Dispatcher:
                 "new": sum(item.status == "NEW" for item in blocks),
                 "already_seen": sum(item.status == "ALREADY_SEEN" for item in blocks),
                 "conflicts": sum(item.status == "CONFLICT" for item in blocks),
-                "statuses": [{"block_id": item.block.block_id, "status": item.status} for item in blocks],
+                "statuses": [
+                    {
+                        "block_id": item.block.block_id,
+                        "sequence": item.sequence,
+                        "status": item.status,
+                    }
+                    for item in blocks
+                ],
             }
         if operation == "LIST_FILES":
             if set(target) != {"path"} or set(args) - {"max_entries"}:

@@ -228,6 +228,58 @@ function extractMarkedBlocksFromPage() {
     }
   }
 
+  // Inspect buttons/action controls inside ancestors of the marked code block.
+  // This helps identify the assistant action toolbar without collecting message text.
+  const describeActionControl = (control) => {
+    const attributes = {};
+    for (const name of ["aria-label", "title", "data-testid", "role", "type"]) {
+      const value = control.getAttribute?.(name);
+      if (value) attributes[name] = value.slice(0, 120);
+    }
+    const parent = control.parentElement;
+    const grandparent = parent?.parentElement;
+    const describeWrapper = (node) => node ? {
+      tag: node.tagName?.toLowerCase() || "unknown",
+      attributes: ["data-testid", "role"].reduce((result, name) => {
+        const value = node.getAttribute?.(name);
+        if (value) result[name] = value.slice(0, 120);
+        return result;
+      }, {}),
+      classes: typeof node.className === "string"
+        ? node.className.trim().split(" ").filter(Boolean).slice(0, 8)
+        : []
+    } : null;
+    return {
+      tag: control.tagName?.toLowerCase() || "unknown",
+      attributes,
+      classes: typeof control.className === "string"
+        ? control.className.trim().split(" ").filter(Boolean).slice(0, 8)
+        : [],
+      parent: describeWrapper(parent),
+      grandparent: describeWrapper(grandparent)
+    };
+  };
+
+  const actionControlsByAncestorDepth = [];
+  if (markedElement) {
+    let current = markedElement;
+    let depth = 0;
+    while (current && current !== document.body && depth < 30) {
+      if (depth >= 8 && depth <= 29) {
+        const controls = Array.from(
+          current.querySelectorAll('button, [role="button"]')
+        );
+        actionControlsByAncestorDepth.push({
+          depth,
+          controlCount: controls.length,
+          controls: controls.slice(0, 16).map(describeActionControl)
+        });
+      }
+      current = current.parentElement;
+      depth += 1;
+    }
+  }
+
   const marked = [];
   let assistantCodeBlocks = 0;
   let assistantMarkedCodeBlocks = 0;
@@ -263,7 +315,8 @@ function extractMarkedBlocksFromPage() {
       markedPreformatted: markedPreformatted.length,
       markedElements: markedElements.length,
       markedBlockAncestors,
-      nearbyStructure
+      nearbyStructure,
+      actionControlsByAncestorDepth
     }
   };
 }

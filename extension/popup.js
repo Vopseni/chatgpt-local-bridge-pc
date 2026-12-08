@@ -355,6 +355,32 @@ function extractMarkedBlocksFromPage() {
     throw new Error("Marked code blocks exceed the 60000-character transfer limit");
   }
 
+  const describeElement = (element) => {
+    const attributes = {};
+    for (const name of ["data-testid", "data-message-author-role", "data-message-id", "data-turn", "role"]) {
+      const value = element.getAttribute(name);
+      if (value) attributes[name] = value;
+    }
+    return {
+      tag: element.tagName.toLowerCase(),
+      className: typeof element.className === "string" ? element.className.slice(0, 180) : "",
+      attributes
+    };
+  };
+  const markerIds = markedCodeBlocks.map((element) => {
+    const match = (element.textContent || "").match(/CLB-CODE-BEGIN\\s*\\|\\s*(CLB-[0-9a-f-]{36})/i);
+    return match ? match[1] : null;
+  });
+  const domChains = markedCodeBlocks.map((element) => {
+    const chain = [];
+    let current = element;
+    for (let depth = 0; current && current !== document.body && depth < 7; depth += 1) {
+      chain.push(describeElement(current));
+      current = current.parentElement;
+    }
+    return chain;
+  });
+
   return {
     pageText,
     diagnostics: {
@@ -362,11 +388,12 @@ function extractMarkedBlocksFromPage() {
       assistantCodeBlocks: candidateCodeBlocks.length,
       assistantMarkedCodeBlocks: marked.length,
       totalCodeBlocks: allCodeBlocks.length,
-      selectedAssistantTurn: selectedGroup
-        ? groups.length
-        : null,
+      selectedAssistantTurn: selectedGroup ? groups.length : null,
       ignoredOlderMarkedTurns: Math.max(0, groups.length - 1),
-      turnContainerFound: Boolean(selectedGroup && selectedGroup.container)
+      turnContainerFound: Boolean(selectedGroup && selectedGroup.container),
+      selectedMarkerIds: markerIds.slice(-marked.length),
+      allMarkedMarkerIds: markerIds,
+      markedBlockDomChains: domChains
     }
   };
 }
@@ -527,7 +554,8 @@ async function runPageReader() {
       already_seen: result.already_seen,
       conflicts: result.conflicts,
       block_ids: result.block_ids,
-      statuses: result.statuses
+      statuses: result.statuses,
+      extraction_diagnostics: extraction.diagnostics
     }, null, 2);
     updateCopyButton();
   } catch (error) {

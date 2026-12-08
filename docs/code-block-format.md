@@ -152,7 +152,7 @@ CLB-RESULT-BEGIN | CLB-<UUIDv4>
   "decision": "AUTO_ALLOW",
   "result": {
     "block_id": "CLB-<command UUID>",
-    "stdout": "command output\\n",
+    "stdout": "command output\n",
     "stderr": "",
     "exit_code": 0,
     "timed_out": false,

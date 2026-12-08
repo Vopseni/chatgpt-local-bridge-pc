@@ -8,7 +8,7 @@
 - Windows Native Messaging launcher and Python host forwarding requests to the WSL CLI.
 - Python dispatcher, local policy decision, marked-block parser/processor, persistent metadata registry, source store, and bounded Bash executor.
 - CLB-CODE extraction/registration and `EXECUTE_CODE_BLOCK` are separate operations. The latter is currently configured as `AUTO_ALLOW` and invoked by the user through the popup.
-- The popup currently displays the executor response as JSON. Structured CLB-RESULT insertion into the ChatGPT composer is planned and not yet implemented.
+- The popup displays the executor response as JSON and appends a structured CLB-RESULT block to the active ChatGPT composer without submitting it. Live UI compatibility still requires end-to-end verification.
 
 ## Target components
 
@@ -34,7 +34,8 @@ The policy gateway, not the model or extension, makes authorization decisions.
 4. Gateway canonicalizes and validates paths and registered program/scenario identifiers.
 5. The dispatcher/policy returns a decision such as DENY, AUTO_ALLOW, or REQUIRE_APPROVAL.
 6. For the current marked-code workflow, the user separately invokes `EXECUTE_CODE_BLOCK`; that operation is currently `AUTO_ALLOW`. A REQUIRE_APPROVAL decision currently cannot be completed through an approval UI and returns a waiting/error response.
-7. The executor response is returned to the popup. Structured result insertion into the ChatGPT composer remains planned.
+7. The executor response is returned to the popup and displayed as JSON.
+8. The popup formats the response as a uniquely identified CLB-RESULT block and injects it into the active ChatGPT composer. It preserves an existing draft and does not submit the message; end-to-end UI verification remains.
 
 ## Platform strategy
 

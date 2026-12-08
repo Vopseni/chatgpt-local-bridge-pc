@@ -14,6 +14,7 @@
 - The backend parses and registers marked blocks, assigning persistent sequence numbers and detecting repeated IDs or changed-content conflicts.
 - The extension presents eligible blocks with a manual **Выполнить** action.
 - The backend executes a stored block through the local Bash executor and returns separate stdout/stderr, exit code, timeout, duration, and truncation metadata.
+- After execution, the extension formats the actual CLB response as a `CLB-RESULT` block and appends it to the active ChatGPT message composer without submitting the message.
 - Code-block registry and metadata-only lifecycle journal; command bodies are not stored in the registry or lifecycle journal.
 - Windows Native Messaging host with length-prefixed framing, fixed WSL invocation, timeout, response correlation checks, and a dedicated Windows launcher.
 - Per-user PowerShell installer for Chrome Native Messaging registration.
@@ -26,8 +27,9 @@
 4. The backend validates and registers the blocks. Registration alone does not execute them.
 5. The user clicks **Выполнить** for an eligible block.
 6. The backend executes the stored source and returns the execution result to the extension popup.
+7. The extension inserts a uniquely identified `CLB-RESULT` block at the end of the active ChatGPT composer. Existing draft text is preserved; the message is never sent automatically.
 
-The current popup displays the returned response as JSON. Automatic insertion of a structured CLB-RESULT block into the normal ChatGPT message composer, without automatically sending the message, is a planned Stage 2 feature and is not yet implemented.
+The popup displays the returned response as JSON and attempts to insert a structured `CLB-RESULT` block into the active ChatGPT composer. The insertion is implemented but still requires end-to-end verification against the live ChatGPT UI. It never clicks Send or submits the form.
 
 After the manual workflow is reliable, the next planned step is automatic detection/processing and execution without requiring the user to press the extension button. That automation is not part of the current implementation.
 
@@ -43,7 +45,7 @@ Execution results use independent `CLB-RESULT-BEGIN` / `CLB-RESULT-END` markers 
 
 ## Not implemented or not yet verified
 
-- Automatic result insertion into the ChatGPT composer without auto-submission.
+- End-to-end verification of composer insertion across current ChatGPT composer DOM variants.
 - Automatic marked-block detection and execution without a manual popup action.
 - Removal of the manual execution button after the automatic workflow has been tested and confirmed reliable.
 - Successful installation and portability validation on a clean second Windows machine.

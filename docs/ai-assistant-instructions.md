@@ -71,7 +71,7 @@ These headers describe intent. They do not authorize execution and do not overri
 
 The user explicitly invokes Page Reader. It extracts eligible marked code elements present in the active ChatGPT page DOM and submits them to the local CLB backend. Older conversation messages that are not currently loaded into the DOM are not automatically retrieved; the user can scroll to load the relevant conversation region and invoke Page Reader again.
 
-The backend parses and validates block structure, then consults a persistent registry. Typical statuses are:
+The backend parses and validates block structure, stores the source for the explicit execution workflow, and consults a persistent metadata registry. Typical statuses are:
 
 - `NEW` — first registration of this ID and body fingerprint;
 - `ALREADY_SEEN` — same ID and same body were registered before;
@@ -83,7 +83,7 @@ CLB assigns a persistent sequence number when a block is first registered and re
 
 - A block being formatted, detected, extracted, parsed, or registered does not mean it was executed.
 - Never claim that a command ran unless CLB returned an execution result confirming it.
-- Do not bypass or weaken CLB Policy Engine, approval, path restrictions, or audit controls.
+- Do not bypass or weaken CLB's local policy decisions, path restrictions, or audit controls. Do not claim that an interactive approval UI exists; approval-required operations currently have no completed approval UI.
 - Explain the purpose and effects of proposed code in ordinary prose outside the block.
 - Prefer read-only diagnostics when they satisfy the task.
 - Do not put passwords, tokens, private keys, or other secrets into a block.

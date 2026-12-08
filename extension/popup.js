@@ -373,17 +373,68 @@ function extractMarkedBlocksFromPage() {
   };
   const markerIds = markedCodeBlocks.map(getMarkerId);
   const selectedMarkerIds = selectedGroup ? selectedGroup.elements.map(getMarkerId) : [];
-  const domChains = markedCodeBlocks.map((element) => {
-    const chain = [];
+  const getAncestorPath = (element) => {
+    const path = [];
     let current = element;
     for (let depth = 0; current && current !== document.body && depth < 40; depth += 1) {
-      const description = describeElement(current);
-      description.childElementCount = current.childElementCount;
-      chain.push(description);
+      path.push(current);
       current = current.parentElement;
     }
-    return chain;
-  });
+    return path;
+  };
+  const ancestorPaths = markedCodeBlocks.map(getAncestorPath);
+  const domChains = ancestorPaths.map((path) => path.map((element) => {
+    const description = describeElement(element);
+    description.childElementCount = element.childElementCount;
+    return description;
+  }));
+
+  // Compare marked blocks without collecting any surrounding message text.
+  // The nearest common ancestor and the direct-child branches show whether
+  // separate blocks sit in separate message containers or one shared wrapper.
+  const pairwiseCommonAncestors = [];
+  for (let a = 0; a < markedCodeBlocks.length; a += 1) {
+    for (let b = a + 1; b < markedCodeBlocks.length; b += 1) {
+      const pathA = ancestorPaths[a];
+      const pathB = ancestorPaths[b];
+      const commonAncestor = pathA.find((node) => pathB.includes(node));
+      if (!commonAncestor) continue;
+
+      const branchFor = (path) => {
+        const nodeBelowAncestor = path[path.indexOf(commonAncestor) - 1];
+        if (!nodeBelowAncestor) return null;
+        return Array.from(commonAncestor.children).indexOf(nodeBelowAncestor);
+      };
+      const branchA = branchFor(pathA);
+      const branchB = branchFor(pathB);
+      const branchGroups = new Map();
+
+      markedCodeBlocks.forEach((block, index) => {
+        if (block !== commonAncestor && !commonAncestor.contains(block)) return;
+        const path = ancestorPaths[index];
+        const branch = branchFor(path);
+        if (branch === null || branch < 0) return;
+        if (!branchGroups.has(branch)) branchGroups.set(branch, []);
+        branchGroups.get(branch).push(markerIds[index]);
+      });
+
+      const ancestorDescription = describeElement(commonAncestor);
+      ancestorDescription.childElementCount = commonAncestor.childElementCount;
+      pairwiseCommonAncestors.push({
+        markerA: markerIds[a],
+        markerB: markerIds[b],
+        nearestCommonAncestor: ancestorDescription,
+        distanceFromBlockA: pathA.indexOf(commonAncestor),
+        distanceFromBlockB: pathB.indexOf(commonAncestor),
+        branchA,
+        branchB,
+        markersByDirectChild: Array.from(branchGroups.entries()).map(([childIndex, ids]) => ({
+          childIndex,
+          markerIds: ids
+        }))
+      });
+    }
+  }
 
   return {
     pageText,
@@ -397,7 +448,8 @@ function extractMarkedBlocksFromPage() {
       turnContainerFound: Boolean(selectedGroup && selectedGroup.container),
       selectedMarkerIds,
       allMarkedMarkerIds: markerIds,
-      markedBlockDomChains: domChains
+      markedBlockDomChains: domChains,
+      pairwiseCommonAncestors
     }
   };
 }

@@ -367,14 +367,16 @@ function extractMarkedBlocksFromPage() {
       attributes
     };
   };
-  const markerIds = markedCodeBlocks.map((element) => {
-    const match = (element.textContent || "").match(/CLB-CODE-BEGIN\\s*\\|\\s*(CLB-[0-9a-f-]{36})/i);
+  const getMarkerId = (element) => {
+    const match = (element.textContent || "").match(/CLB-CODE-BEGIN\s*\|\s*(CLB-[0-9a-f-]{36})/i);
     return match ? match[1] : null;
-  });
+  };
+  const markerIds = markedCodeBlocks.map(getMarkerId);
+  const selectedMarkerIds = selectedGroup ? selectedGroup.elements.map(getMarkerId) : [];
   const domChains = markedCodeBlocks.map((element) => {
     const chain = [];
     let current = element;
-    for (let depth = 0; current && current !== document.body && depth < 7; depth += 1) {
+    for (let depth = 0; current && current !== document.body && depth < 16; depth += 1) {
       chain.push(describeElement(current));
       current = current.parentElement;
     }
@@ -391,7 +393,7 @@ function extractMarkedBlocksFromPage() {
       selectedAssistantTurn: selectedGroup ? groups.length : null,
       ignoredOlderMarkedTurns: Math.max(0, groups.length - 1),
       turnContainerFound: Boolean(selectedGroup && selectedGroup.container),
-      selectedMarkerIds: markerIds.slice(-marked.length),
+      selectedMarkerIds,
       allMarkedMarkerIds: markerIds,
       markedBlockDomChains: domChains
     }

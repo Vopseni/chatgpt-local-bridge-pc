@@ -310,15 +310,29 @@ function extractMarkedBlocksFromPage() {
     return value.includes("CLB-CODE-BEGIN") || value.includes("CLB-CODE-END");
   };
 
-  const assistantCodeBlocks = allCodeBlocks.filter(
-    (element) => element.classList.contains("text-size-code")
+  const assistantCodeBlocks = assistantMessages.flatMap((message) =>
+    Array.from(message.querySelectorAll("code.text-size-code"))
   );
-  const markedCandidates = assistantCodeBlocks.filter(hasMarker);
-  const marked = markedCandidates.map(
-    (element) => element.textContent || ""
+  const markedByMessage = assistantMessages.map((message) =>
+    Array.from(message.querySelectorAll("code.text-size-code"))
+      .filter(hasMarker)
+      .map((element) => element.textContent || "")
   );
 
-  const pageText = marked.join("\n");
+  // ChatGPT keeps the whole conversation in the DOM. Only read the most
+  // recent assistant turn containing CLB markers; otherwise old executable
+  // blocks from earlier turns can be offered again after "Continue".
+  let latestMarkedTurnIndex = -1;
+  for (let index = markedByMessage.length - 1; index >= 0; index -= 1) {
+    if (markedByMessage[index].length > 0) {
+      latestMarkedTurnIndex = index;
+      break;
+    }
+  }
+  const marked = latestMarkedTurnIndex >= 0
+    ? markedByMessage[latestMarkedTurnIndex]
+    : [];
+  const pageText = marked.join("\\n");
   if (pageText.length > 60000) {
     throw new Error("Marked code blocks exceed the 60000-character transfer limit");
   }
@@ -329,7 +343,13 @@ function extractMarkedBlocksFromPage() {
       assistantMessages: assistantMessages.length,
       assistantCodeBlocks: assistantCodeBlocks.length,
       assistantMarkedCodeBlocks: marked.length,
-      totalCodeBlocks: allCodeBlocks.length
+      totalCodeBlocks: allCodeBlocks.length,
+      selectedAssistantTurn: latestMarkedTurnIndex >= 0
+        ? latestMarkedTurnIndex + 1
+        : null,
+      ignoredOlderMarkedTurns: markedByMessage
+        .slice(0, Math.max(0, latestMarkedTurnIndex))
+        .filter((blocks) => blocks.length > 0).length
     }
   };
 }

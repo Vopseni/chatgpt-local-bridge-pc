@@ -9,7 +9,7 @@
 
 A CLB code block is a text container that the explicitly invoked Chrome Page Reader can extract from an assistant response and submit to the local CLB backend.
 
-Detection, extraction, parsing, validation, and registration do **not** execute the block. Execution, when supported, is a separate operation governed by the CLB Policy Engine and any required user approval.
+Detection, extraction, parsing, validation, and registration do **not** execute the block. In the current implementation, execution is a separate `EXECUTE_CODE_BLOCK` operation invoked by the user through the extension popup after registration. That operation is currently configured as `AUTO_ALLOW`; a complete interactive approval UI is not implemented. Local backend policy remains authoritative.
 
 This specification defines the authoring convention and the validation boundary. The assistant is not trusted to enforce security policy. The local parser, registry, and Policy Engine remain authoritative.
 
@@ -127,7 +127,7 @@ Assistants MUST:
 - explain the purpose and material effects of proposed code outside the block;
 - avoid presenting extraction or validation as execution;
 - never claim execution succeeded without a corresponding CLB result;
-- never instruct users to bypass the Policy Engine or approval requirements;
+- never instruct users to bypass local policy decisions or any approval requirement that is actually enforced for the requested operation;
 - use diagnostic/read-only actions when that is sufficient;
 - avoid embedding secrets or credentials in block bodies.
 

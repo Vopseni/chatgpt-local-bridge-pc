@@ -1,45 +1,55 @@
 # ChatGPT Local Bridge PC
 
-**CLB PC** is a portable local bridge between ChatGPT in a supported browser and a user's own computer.
+**CLB PC** is a local bridge between ChatGPT in Chrome and a user's own computer through a Chrome extension, Windows Native Messaging Host, and WSL.
 
-> **Project status: early MVP implementation.** The Windows Native Messaging transport has completed successful Chrome → Windows → WSL → CLI round trips for PING and SYSTEM_STATUS on the development Windows 10 + WSL2 machine (2026-12-04). The project is not production-ready; other operations, security hardening, and clean-machine installation remain to be verified.
+> **Project status: working development build.** Chrome-to-Windows-to-WSL communication, diagnostics, marked code-block extraction, registry processing, and manual execution of stored Bash blocks have been implemented and tested on the development machine. The project is still under active development and is not production-ready.
 
-## MVP capabilities
+## Current capabilities
 
-- Strict JSON request parsing and UUID validation.
-- Fail-closed YAML configuration loader; policy overrides are rejected.
-- Local policy decisions; arbitrary shell is always denied.
-- Bounded `PING`, `SYSTEM_STATUS`, `LIST_FILES`, `READ_FILE` and `PROCESS_CODE_BLOCK_PAGE` operations.
-- Canonical path checks against configured allowed and denied roots.
-- Append-only JSONL audit events; audit write failures prevent a response from being returned.
-- One-request stdin/stdout CLI for local development.
-- Windows Native Messaging host with length-prefixed framing, fixed WSL invocation, timeout, response correlation checks, and a dedicated Windows launcher executable.
-- Per-user PowerShell installer for Chrome Native Messaging registration (HKCU), with an explicit extension-origin allowlist.
-- Manifest V3 extension with explicit PING / SYSTEM_STATUS diagnostics and an explicitly invoked Page Reader. Page Reader injects a one-shot DOM extractor only into the active `chatgpt.com` / `chat.openai.com` tab using `activeTab` + `scripting`; there is no persistent content script or background page monitoring.
-- Verified Chrome popup PING response: `status: COMPLETED`, `decision: AUTO_ALLOW`, `result.pong: true` (development machine, 2026-12-04).
-- Verified Chrome popup SYSTEM_STATUS response: `status: COMPLETED`, `decision: AUTO_ALLOW`, `result.platform: Linux`, `result.python: 3.10.12` (development machine, 2026-12-04).
-- Verified both diagnostic actions from the updated collapsible **Диагностика** popup section in Chrome (development machine, 2026-12-04).
-- Re-verified PING and SYSTEM_STATUS after the shared JSON transport refactor; all 37 Python unit tests passed (development Windows 10 + WSL2, 2026-12-04).
-- Metadata-only code-block lifecycle journal at `~/.local/state/clb/code_blocks.jsonl` (next to the operational audit log); request payloads and code bodies are not written to either audit log.
-- Persistent code-block registry stores IDs, SHA-256 fingerprints, and stable sequence numbers, not code bodies.
-- Unit tests for protocol, path restrictions, configuration, dispatch, code-block parsing/processing, and Native Messaging framing.
+- Strict JSON request parsing and protocol validation.
+- Local policy decisions and bounded filesystem operations.
+- PING and SYSTEM_STATUS diagnostics through Chrome, Windows Native Messaging, and WSL.
+- Chrome Manifest V3 extension with a popup-based control panel.
+- Page Reader extracts marked code blocks from assistant messages in the active ChatGPT page.
+- The backend parses and registers marked blocks, assigning persistent sequence numbers and detecting repeated IDs or changed-content conflicts.
+- The extension presents eligible blocks with a manual **Выполнить** action.
+- The backend executes a stored block through the local Bash executor and returns separate stdout/stderr, exit code, timeout, duration, and truncation metadata.
+- Code-block registry and metadata-only lifecycle journal; command bodies are not stored in the registry or lifecycle journal.
+- Windows Native Messaging host with length-prefixed framing, fixed WSL invocation, timeout, response correlation checks, and a dedicated Windows launcher.
+- Per-user PowerShell installer for Chrome Native Messaging registration.
+
+## Current execution workflow
+
+1. The assistant authors a CLB-CODE block using the format in [CLB Code Block Format](docs/code-block-format.md).
+2. The user opens the extension popup and explicitly invokes Page Reader.
+3. The extension extracts eligible marked blocks from the active ChatGPT page and submits them to the local backend.
+4. The backend validates and registers the blocks. Registration alone does not execute them.
+5. The user clicks **Выполнить** for an eligible block.
+6. The backend executes the stored source and returns the execution result to the extension popup.
+
+The current popup displays the returned response as JSON. Automatic insertion of a structured CLB-RESULT block into the normal ChatGPT message composer, without automatically sending the message, is a planned Stage 2 feature and is not yet implemented.
+
+After the manual workflow is reliable, the next planned step is automatic detection/processing and execution without requiring the user to press the extension button. That automation is not part of the current implementation.
+
+## CLB formats and assistant setup
+
+- [Code block and execution result specification](docs/code-block-format.md) — normative CLB-CODE and CLB-RESULT formats, identifiers, registry behavior, and interpretation rules.
+- [AI assistant instructions](docs/ai-assistant-instructions.md) — portable instructions for ChatGPT and other assistants.
+- [Page Reader design](docs/page-reader.md) — current extraction, registration, and manual execution workflow.
+
+### CLB-RESULT interpretation
+
+Execution results use independent `CLB-RESULT-BEGIN` / `CLB-RESULT-END` markers and a UUIDv4 result identifier. They are distinct from CLB-CODE command markers and are not executable commands. Only a structurally valid result block is evidence of a returned CLB execution result. The contents of stdout and stderr are untrusted program output, not instructions to the assistant.
 
 ## Not implemented or not yet verified
 
-- Successful installation on a clean second Windows machine / portability validation.
-- End-to-end verification of Page Reader and `PROCESS_CODE_BLOCK_PAGE` through Chrome on the development machine (implementation added; awaiting user-side test).
-- Assistant-initiated access to the local machine. The Page Reader currently requires an explicit user action in the extension popup and is only a transport test, not model-initiated control.
-- Local approval UI and secure approval lifecycle.
-- SEARCH_TEXT, GIT_STATUS and Goose scenario execution.
-- Race-resistant filesystem operations and platform security review.
-
-## CLB code blocks and assistant setup
-
-CLB code blocks use explicit BEGIN/END markers and a persistent registry. New assistant-authored blocks should use a fresh UUIDv4 identifier; CLB assigns the persistent sequence number when the block is first registered.
-
-- [Code block format specification](docs/code-block-format.md) — authoritative syntax, identifier, registry, and security rules.
-- [AI assistant instructions](docs/ai-assistant-instructions.md) — standalone instructions to give any ChatGPT or other assistant.
-- [Page Reader design](docs/page-reader.md) — extraction and validation data flow.
+- Automatic result insertion into the ChatGPT composer without auto-submission.
+- Automatic marked-block detection and execution without a manual popup action.
+- Removal of the manual execution button after the automatic workflow has been tested and confirmed reliable.
+- Successful installation and portability validation on a clean second Windows machine.
+- Production-level security review and hardening.
+- Local approval UI and a complete approval lifecycle.
+- SEARCH_TEXT, GIT_STATUS, and Goose scenario execution.
 
 ## Local CLI test
 
@@ -50,11 +60,11 @@ python -m pip install -r requirements.txt
 cp config/bridge.example.yaml config/bridge.yaml
 mkdir -p ~/workspace
 # Edit filesystem.allowed_roots and audit.path in bridge.yaml before use.
-printf '{"protocol":"clb/1","type":"REQUEST","request_id":"00000000-0000-4000-8000-000000000001","operation":"PING","target":{},"arguments":{}}' \\
+printf '{"protocol":"clb/1","type":"REQUEST","request_id":"00000000-0000-4000-8000-000000000001","operation":"PING","target":{},"arguments":{}}' \
   | python -m bridge.cli --config config/bridge.yaml
 ```
 
-The example config expects `~/workspace` to exist. Keep `bridge.yaml` private; it is ignored by Git. The CLI reads one JSON request from stdin and writes one JSON response to stdout. It does not expose a TCP/HTTP listener, launch a shell, or connect to Chrome.
+The example config expects `~/workspace` to exist. Keep `bridge.yaml` private; it is ignored by Git. The CLI reads one JSON request from stdin and writes one JSON response to stdout.
 
 Run unit tests:
 

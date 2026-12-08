@@ -15,7 +15,9 @@ This specification defines the authoring convention and the validation boundary.
 
 ## 2. Canonical block syntax
 
-Every newly authored block MUST use this structure:
+Every newly authored block MUST be emitted as **one Markdown fenced code block** in the assistant's response. The `CLB-CODE-BEGIN` and `CLB-CODE-END` lines MUST both be inside that same fenced code block. Do not emit the markers as ordinary prose outside a code block, and do not split the markers and body across multiple code blocks. This is required because the Chrome Page Reader extracts marked content from ChatGPT's rendered `code` elements.
+
+The outer Markdown fence (three backticks) is presentation syntax only; it is not part of the text submitted to CLB. Prefer a `text` fence. The contents inside that fence MUST use this structure:
 
 ```text
 CLB-CODE-BEGIN | CLB-<UUIDv4>

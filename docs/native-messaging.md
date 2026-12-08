@@ -15,7 +15,7 @@ Chrome extension popup
   → response returned to the popup
 ```
 
-The popup currently connects directly to Native Messaging. It does not route requests through the extension service worker.
+The popup currently owns the user-facing workflow and connects directly to Native Messaging for backend requests. The Manifest V3 service worker handles the extension's PING message path; Page Reader extraction and manual code-block execution are currently orchestrated by the popup.
 
 Chrome's Native Messaging manifest `path` must identify the executable host process. The manifest format does not provide an `args` array for passing a Python script and its configuration. Chrome starts the executable in `path` and supplies the calling extension origin as its first command-line argument; on Windows it also supplies `--parent-window=<handle>`. The launcher log recorded `Args count=2`, which is expected.
 
@@ -137,9 +137,11 @@ After the installer reports success, completely exit and restart Chrome, open th
 
 ## Chrome extension
 
-The `extension/` directory contains a minimal Manifest V3 extension. Its popup groups the explicit **PING** and **SYSTEM_STATUS** checks inside a collapsible **Диагностика** (Diagnostics) section. The popup connects directly to `com.clbpc.native_host` using `chrome.runtime.connectNative`. The shared Native Messaging transport accepts a complete CLB request envelope and validates the response protocol/type, matching `request_id`, status, policy decision, and presence/shape of `result` and `error`. PING and SYSTEM_STATUS are diagnostic callers that build their own request envelopes; the transport does not select or authorize operations. PING additionally requires `result.pong: true`, while SYSTEM_STATUS requires `status: COMPLETED`. These controls are diagnostic actions, not a separate button for every backend operation.
+The `extension/` directory contains a Manifest V3 extension with a popup control panel. The popup provides PING and SYSTEM_STATUS diagnostics, an explicit Page Reader action, and a **Выполнить** button for eligible registered code blocks. It connects to `com.clbpc.native_host` using `chrome.runtime.connectNative` for backend requests. The shared transport validates the response protocol/type, matching `request_id`, status, policy decision, and the presence/shape of `result` and `error`.
 
-The extension requests only `nativeMessaging`; it has no content scripts, host permissions, or access to ChatGPT page content.
+The Page Reader uses `chrome.scripting.executeScript` for one-shot extraction from eligible assistant-message DOM elements on supported ChatGPT HTTPS origins. The popup sends extracted marked blocks to `PROCESS_CODE_BLOCK_PAGE`. After registration, the user can manually invoke `EXECUTE_CODE_BLOCK` for a selected block. The current popup displays the execution response as JSON; insertion of a formatted CLB-RESULT block into the ChatGPT composer without sending it is planned, not implemented.
+
+The current manifest permissions are `nativeMessaging`, `clipboardWrite`, `activeTab`, and `scripting`. There are no persistent content scripts or continuous page observers in the current implementation.
 
 ## Private host configuration
 
@@ -160,7 +162,7 @@ The example template is intentionally generic. Do not commit the generated confi
 ## Security and known limitations
 
 - The host is not a security boundary against malware or a compromised Windows user account.
-- The host currently has no replay cache, request deduplication, interactive approval UI, or ChatGPT page integration.
+- The host currently has no replay cache or complete interactive approval UI. ChatGPT page integration is present through the Chrome extension's explicitly invoked Page Reader and manual execution workflow; automatic background observation and execution are not implemented.
 - The CLI's stdout is checked against the response size after process completion; stderr is discarded by the Python host. The Windows launcher forwards the Python host's stderr to Chrome's native-host diagnostics.
 - The PING and SYSTEM_STATUS paths are verified only on the development Windows machine; a clean-machine installation test remains outstanding.
 - Do not treat this host foundation as production-ready.

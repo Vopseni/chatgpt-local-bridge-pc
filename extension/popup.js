@@ -409,11 +409,11 @@ async function executeCodeBlock(blockId) {
       statusElement.textContent = "Executor: " + response.status;
     }
 
-    resultElement.textContent = JSON.stringify(response, null, 2);
+    const resultBlock = createClbResultBlock(response);
+    resultElement.textContent = resultBlock;
     updateCopyButton();
 
     try {
-      const resultBlock = createClbResultBlock(response);
       await insertResultIntoChatGPTComposer(resultBlock);
       statusElement.textContent += " — CLB-RESULT добавлен в поле сообщения (не отправлен)";
     } catch (insertError) {

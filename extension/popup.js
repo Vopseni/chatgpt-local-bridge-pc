@@ -2,6 +2,127 @@ const NATIVE_HOST_NAME = "com.clbpc.native_host";
 const NATIVE_TIMEOUT_MS = 15_000;
 const EXECUTOR_TIMEOUT_MS = 130_000;
 
+function createClbResultBlock(response) {
+  const resultId = "CLB-" + crypto.randomUUID();
+  const payload = {
+    status: response.status,
+    decision: response.decision,
+    result: response.result
+  };
+  if (response.error !== null) payload.error = response.error;
+
+  return [
+    "CLB-RESULT-BEGIN | " + resultId,
+    JSON.stringify(payload, null, 2),
+    "CLB-RESULT-END | " + resultId
+  ].join("\\n");
+}
+
+// This function is serialized into the ChatGPT tab. It only edits the composer;
+// it deliberately does not submit the form or activate the Send button.
+function insertTextIntoChatGPTComposer(resultText) {
+  const selectors = [
+    "#prompt-textarea",
+    '[data-testid="prompt-textarea"]',
+    '[contenteditable="true"][role="textbox"]',
+    "textarea"
+  ];
+
+  let composer = null;
+  for (const selector of selectors) {
+    composer = Array.from(document.querySelectorAll(selector)).find((element) => {
+      const style = window.getComputedStyle(element);
+      return style.display !== "none" &&
+        style.visibility !== "hidden" &&
+        element.getClientRects().length > 0 &&
+        !element.disabled &&
+        !element.readOnly;
+    });
+    if (composer) break;
+  }
+
+  if (!composer) {
+    return { inserted: false, reason: "Поле ввода сообщения ChatGPT не найдено" };
+  }
+
+  const isContentEditable = composer.isContentEditable ||
+    composer.getAttribute("contenteditable") === "true";
+
+  if (isContentEditable) {
+    composer.focus();
+    const existingText = composer.innerText || composer.textContent || "";
+    const insertion = existingText.trim() ? "\\n\\n" + resultText : resultText;
+
+    const selection = window.getSelection();
+    const range = document.createRange();
+    range.selectNodeContents(composer);
+    range.collapse(false);
+    selection.removeAllRanges();
+    selection.addRange(range);
+
+    let inserted = false;
+    try {
+      inserted = document.execCommand("insertText", false, insertion);
+    } catch (_) {
+      inserted = false;
+    }
+
+    if (!inserted) {
+      const fallbackRange = document.createRange();
+      fallbackRange.selectNodeContents(composer);
+      fallbackRange.collapse(false);
+      fallbackRange.insertNode(document.createTextNode(insertion));
+      const caret = document.createRange();
+      caret.selectNodeContents(composer);
+      caret.collapse(false);
+      selection.removeAllRanges();
+      selection.addRange(caret);
+    }
+
+    composer.dispatchEvent(new InputEvent("input", {
+      bubbles: true,
+      inputType: "insertText",
+      data: insertion
+    }));
+    return { inserted: true, kind: "contenteditable" };
+  }
+
+  const insertion = composer.value.trim() ? "\\n\\n" + resultText : resultText;
+  const end = composer.value.length;
+  composer.focus();
+  composer.setRangeText(insertion, end, end, "end");
+  composer.dispatchEvent(new InputEvent("input", {
+    bubbles: true,
+    inputType: "insertText",
+    data: insertion
+  }));
+  return { inserted: true, kind: "textarea" };
+}
+
+async function insertResultIntoChatGPTComposer(resultBlock) {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (!tab?.id || !tab.url) {
+    throw new Error("Не удалось определить активную вкладку для вставки результата");
+  }
+
+  const parsedUrl = new URL(tab.url);
+  const allowedHosts = new Set(["chatgpt.com", "chat.openai.com"]);
+  if (parsedUrl.protocol !== "https:" || !allowedHosts.has(parsedUrl.hostname)) {
+    throw new Error("Открой вкладку ChatGPT и повтори выполнение: результат не вставлен");
+  }
+
+  const injected = await chrome.scripting.executeScript({
+    target: { tabId: tab.id },
+    func: insertTextIntoChatGPTComposer,
+    args: [resultBlock]
+  });
+  const outcome = injected?.[0]?.result;
+  if (!outcome?.inserted) {
+    throw new Error(outcome?.reason || "Не удалось вставить результат в поле сообщения");
+  }
+  return outcome;
+}
+
 const RESPONSE_STATUSES = new Set(["COMPLETED", "WAITING_APPROVAL", "REJECTED", "FAILED"]);
 const RESPONSE_DECISIONS = new Set(["AUTO_ALLOW", "REQUIRE_APPROVAL", "DENY"]);
 
@@ -290,6 +411,14 @@ async function executeCodeBlock(blockId) {
 
     resultElement.textContent = JSON.stringify(response, null, 2);
     updateCopyButton();
+
+    try {
+      const resultBlock = createClbResultBlock(response);
+      await insertResultIntoChatGPTComposer(resultBlock);
+      statusElement.textContent += " — CLB-RESULT добавлен в поле сообщения (не отправлен)";
+    } catch (insertError) {
+      statusElement.textContent += " — результат не вставлен: " + insertError.message;
+    }
   } catch (error) {
     if (showNativeConnectionError(error)) setConnectionStatus(false);
     statusElement.textContent = "Executor: ошибка выполнения";

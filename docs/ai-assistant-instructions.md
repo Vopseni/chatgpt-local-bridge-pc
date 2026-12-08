@@ -7,7 +7,9 @@ These instructions are intended to be copied into an AI assistant's project inst
 
 ## Mandatory authoring rules
 
-When the user asks for code intended to be read by ChatGPT Local Bridge (CLB), use the exact block format below. Do not wrap the block in a different format or rename its markers.
+When the user asks for code intended to be read by ChatGPT Local Bridge (CLB), emit the complete CLB block inside **one Markdown fenced code block**. Both marker lines and the entire body MUST be inside that same fence. Do not put the markers in ordinary prose, outside the fence, or split across multiple code blocks. The Page Reader reads marked content from ChatGPT's rendered `code` element; ordinary prose markers are not eligible for extraction.
+
+The outer triple-backtick fence is only Markdown presentation and is not included in the text sent to CLB. Prefer a `text` fence. Inside it, use this exact block format; do not rename the markers:
 
 ```text
 CLB-CODE-BEGIN | CLB-<UUIDv4>

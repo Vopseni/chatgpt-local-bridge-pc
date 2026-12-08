@@ -1,6 +1,8 @@
-# Protocol v1 (draft)
+# Protocol v1
 
-Transport: Chrome Native Messaging. Payload: UTF-8 JSON. Each message is one protocol object. Native Messaging framing is handled by the host; protocol JSON is validated independently.
+**Status:** describes the implemented CLB request/response envelope and current operation routing. It is not a claim that every listed operation is enabled in every local configuration.
+
+Transport: Chrome Native Messaging. Payload: UTF-8 JSON. Each message is one protocol object. Native Messaging framing is handled by the host; protocol JSON is validated independently. The Chrome extension currently uses the popup to invoke diagnostics, Page Reader processing, and manual execution of registered code blocks.
 
 ## Request example
 
@@ -40,9 +42,11 @@ The example path is illustrative. Actual roots are configured locally.
 }
 ```
 
-## Approval response
+## Policy decisions and approval status
 
-A request requiring approval returns `WAITING_APPROVAL` with an approval identifier and digest. Approval is performed through a local trusted UI, never by setting a field in the original request.
+The response envelope carries a `status`, a `decision`, a `result`, and/or an `error`, correlated by `request_id`. Current decisions include `AUTO_ALLOW`, `REQUIRE_APPROVAL`, and `DENY`.
+
+The backend can identify an operation as requiring approval, but a complete interactive approval UI and approval lifecycle are not implemented. In the current dispatcher, a `REQUIRE_APPROVAL` decision returns `WAITING_APPROVAL` with an explanatory error; do not assume that an approval identifier, trusted UI, or approval completion flow is available. `EXECUTE_CODE_BLOCK` is currently configured as `AUTO_ALLOW` and is invoked manually through the extension's **Выполнить** button after Page Reader registration.
 
 ## Required validation
 
@@ -53,10 +57,14 @@ A request requiring approval returns `WAITING_APPROVAL` with an approval identif
 - Path policy and symlink validation.
 - Timeout and concurrency limits.
 
-## v1 operation names
+## Operation names and current integration
 
-Automatic candidates: `PING`, `LIST_FILES`, `READ_FILE`, `SEARCH_TEXT`, `GIT_STATUS`, `SYSTEM_STATUS`.
+The extension currently uses these operations in its implemented workflow:
 
-Approval required: `WRITE_FILE`, `EDIT_FILE`, `APPLY_PATCH`, `DELETE_FILE`, `BUILD`, `FLASH`, `DEPLOY`, `RESTART_SERVICE`, `GOOSE_SCENARIO`.
+- `PING` and `SYSTEM_STATUS` — popup diagnostics;
+- `PROCESS_CODE_BLOCK_PAGE` — process marked code blocks extracted by Page Reader, returning registration metadata;
+- `EXECUTE_CODE_BLOCK` — retrieve and execute a previously registered block by `block_id`.
 
-Denied: `EXECUTE_RAW_SHELL`, unknown operations, attempts to alter policy through ordinary requests.
+The backend also implements configured filesystem operations such as `LIST_FILES` and `READ_FILE`. Availability and authorization are determined by the local dispatcher and policy configuration, not by this document.
+
+Other operation names may appear in policy configuration or historical design documents. Do not infer that an operation is implemented merely because it is listed in a policy category. `SEARCH_TEXT`, `GIT_STATUS`, and a complete Goose scenario workflow are not part of the current verified extension workflow. `EXECUTE_RAW_SHELL` remains a denied operation.

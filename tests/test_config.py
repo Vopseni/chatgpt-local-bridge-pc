@@ -27,7 +27,7 @@ filesystem:
     max_list_entries: 5000
     max_search_results: 500
 operations:
-  auto_allow: [PING, LIST_FILES, READ_FILE, SYSTEM_STATUS, PROCESS_CODE_BLOCK_PAGE]
+  auto_allow: [PING, LIST_FILES, READ_FILE, SYSTEM_STATUS, PROCESS_CODE_BLOCK_PAGE, EXECUTE_CODE_BLOCK]
   require_approval: [WRITE_FILE, EDIT_FILE, APPLY_PATCH, DELETE_FILE, BUILD, FLASH, DEPLOY, RESTART_SERVICE, GOOSE_SCENARIO]
   deny: [EXECUTE_RAW_SHELL, MODIFY_POLICY, DISABLE_SECURITY]
 audit:
@@ -70,7 +70,7 @@ class ConfigTests(unittest.TestCase):
 
     def test_rejects_policy_override(self):
         data = EXAMPLE.format(root=self.root, audit=self.root / "audit.jsonl").replace(
-            "auto_allow: [PING, LIST_FILES, READ_FILE, SYSTEM_STATUS, PROCESS_CODE_BLOCK_PAGE]",
+            "auto_allow: [PING, LIST_FILES, READ_FILE, SYSTEM_STATUS, PROCESS_CODE_BLOCK_PAGE, EXECUTE_CODE_BLOCK]",
             "auto_allow: [PING, EXECUTE_RAW_SHELL]",
         )
         self.config.write_text(data, encoding="utf-8")

@@ -144,3 +144,39 @@ button.copy-action {
 .diagnostics .note {
   padding: 0 12px 12px;
 }
+
+
+.blocks-panel {
+  margin: 0 0 15px;
+  padding: 12px;
+  border: 1px solid #dadce0;
+  border-radius: 8px;
+}
+
+.blocks-panel h2 {
+  margin: 0 0 10px;
+  font-size: 14px;
+}
+
+.block-item {
+  padding: 10px 0;
+  border-top: 1px solid #dadce0;
+}
+
+.block-id {
+  margin: 0 0 5px;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+  color: #5f6368;
+}
+
+.block-state {
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: #5f6368;
+}
+
+button.execute-action {
+  margin: 0;
+  background: #188038;
+}

@@ -10,6 +10,7 @@ import yaml
 from .audit import AuditLog
 from .code_block_audit import CodeBlockAuditLog
 from .code_block_registry import CodeBlockRegistry
+from .code_block_source_store import CodeBlockSourceStore
 from .dispatcher import Dispatcher
 from .paths import PathPolicy
 from .policy import AUTO_ALLOW, DENY, REQUIRE_APPROVAL
@@ -112,4 +113,5 @@ def load_dispatcher(config_path: str) -> Dispatcher:
         max_request_bytes=max_request,
         code_block_audit=CodeBlockAuditLog(Path(audit_path).expanduser().with_name("code_blocks.jsonl")),
         code_block_registry=CodeBlockRegistry(Path(audit_path).expanduser().with_name("code_block_registry.json")),
+        code_block_source_store=CodeBlockSourceStore(Path(audit_path).expanduser().with_name("code_block_sources")),
     )

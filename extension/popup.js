@@ -1,5 +1,6 @@
 const NATIVE_HOST_NAME = "com.clbpc.native_host";
 const NATIVE_TIMEOUT_MS = 15_000;
+const EXECUTOR_TIMEOUT_MS = 130_000;
 
 const RESPONSE_STATUSES = new Set(["COMPLETED", "WAITING_APPROVAL", "REJECTED", "FAILED"]);
 const RESPONSE_DECISIONS = new Set(["AUTO_ALLOW", "REQUIRE_APPROVAL", "DENY"]);
@@ -11,10 +12,19 @@ const statusElement = document.getElementById("status");
 const connectionStatusElement = document.getElementById("connection-status");
 const resultElement = document.getElementById("result");
 const copyResultButton = document.getElementById("copy-result");
+const blocksPanelElement = document.getElementById("blocks-panel");
+const blocksListElement = document.getElementById("blocks-list");
 const actionButtons = [pingButton, systemStatusButton, pageReaderButton];
 
 function updateCopyButton() {
   copyResultButton.disabled = !resultElement.textContent.trim();
+}
+
+function setActionButtonsDisabled(disabled) {
+  actionButtons.forEach((item) => { item.disabled = disabled; });
+  blocksListElement.querySelectorAll("button").forEach((item) => {
+    item.disabled = disabled;
+  });
 }
 
 function setConnectionStatus(connected) {
@@ -77,7 +87,7 @@ function validateResponse(response, requestId) {
 }
 
 // Transport accepts a complete CLB request; it does not choose or authorize operations.
-function sendNativeRequest(request) {
+function sendNativeRequest(request, timeoutMs = NATIVE_TIMEOUT_MS) {
   if (!request || request.protocol !== "clb/1" || request.type !== "REQUEST" ||
       typeof request.request_id !== "string" || typeof request.operation !== "string" ||
       !request.target || typeof request.target !== "object" || Array.isArray(request.target) ||
@@ -127,8 +137,8 @@ function sendNativeRequest(request) {
     });
 
     timer = setTimeout(() => {
-      finish(reject, new Error("Native host request timed out after 15 seconds"));
-    }, NATIVE_TIMEOUT_MS);
+      finish(reject, new Error("Native host request timed out after " + timeoutMs + " ms"));
+    }, timeoutMs);
 
     try {
       port.postMessage(request);
@@ -139,7 +149,7 @@ function sendNativeRequest(request) {
 }
 
 async function runOperation(operation) {
-  actionButtons.forEach((item) => { item.disabled = true; });
+  setActionButtonsDisabled(true);
   statusElement.textContent = operation + " running…";
   resultElement.textContent = "";
   updateCopyButton();
@@ -162,7 +172,7 @@ async function runOperation(operation) {
     resultElement.textContent = error.message;
     updateCopyButton();
   } finally {
-    actionButtons.forEach((item) => { item.disabled = false; });
+    setActionButtonsDisabled(false);
   }
 }
 
@@ -172,194 +182,23 @@ function extractMarkedBlocksFromPage() {
   const assistantMessages = Array.from(
     document.querySelectorAll('[data-message-author-role="assistant"]')
   );
-  // ChatGPT's current code renderer may use a standalone <code> element
-  // inside nested <div>s rather than the traditional <pre><code> structure.
   const allCodeBlocks = Array.from(document.querySelectorAll("code"));
-  const allPreformatted = Array.from(document.querySelectorAll("pre"));
+
   const hasMarker = (element) => {
     const value = element.textContent || "";
     return value.includes("CLB-CODE-BEGIN") || value.includes("CLB-CODE-END");
   };
-  const markedCodeBlocks = allCodeBlocks.filter(hasMarker);
-  const markedPreformatted = allPreformatted.filter(hasMarker);
-  const markedElements = Array.from(document.querySelectorAll("body *"))
-    .filter((element) => element.children.length === 0 && hasMarker(element));
 
-  // Return structural metadata only, never text or HTML content.
-  const describeAncestors = (element) => {
-    const chain = [];
-    let current = element;
-    while (current && current !== document.body && chain.length < 30) {
-      const attributes = {};
-      for (const name of [
-        "role",
-        "data-testid",
-        "data-message-author-role",
-        "data-message-id",
-        "data-turn-id",
-        "data-turn",
-        "data-author"
-      ]) {
-        const value = current.getAttribute?.(name);
-        if (value) attributes[name] = value.slice(0, 120);
-      }
-      chain.push({
-        tag: current.tagName?.toLowerCase() || "unknown",
-        attributes,
-        classes: typeof current.className === "string"
-          ? current.className.trim().split(" ").filter(Boolean).slice(0, 8)
-          : []
-      });
-      current = current.parentElement;
-    }
-    return chain;
-  };
-  const markedBlockAncestors = (markedCodeBlocks[0] || markedPreformatted[0])
-    ? describeAncestors(markedCodeBlocks[0] || markedPreformatted[0])
-    : [];
-
-  // Inspect only the structural neighborhood around the likely turn wrapper.
-  // No text, HTML, arbitrary attributes, or message contents are collected.
-  const describeNode = (node) => {
-    const attributes = {};
-    for (const name of [
-      "role",
-      "data-testid",
-      "data-message-author-role",
-      "data-message-id",
-      "data-turn-id",
-      "data-turn",
-      "data-author"
-    ]) {
-      const value = node.getAttribute?.(name);
-      if (value) attributes[name] = value.slice(0, 120);
-    }
-    const descendants = Array.from(node.querySelectorAll("code"));
-    return {
-      tag: node.tagName?.toLowerCase() || "unknown",
-      attributes,
-      classes: typeof node.className === "string"
-        ? node.className.trim().split(" ").filter(Boolean).slice(0, 8)
-        : [],
-      childCount: node.children?.length || 0,
-      codeBlockCount: descendants.length,
-      containsMarker: hasMarker(node)
-    };
-  };
-  const nearbyStructure = [];
-  const markedElement = markedCodeBlocks[0] || markedPreformatted[0];
-  if (markedElement) {
-    let current = markedElement;
-    let depth = 0;
-    while (current && current !== document.body && depth < 30) {
-      if (depth >= 16 && depth <= 22) {
-        nearbyStructure.push({
-          depth,
-          node: describeNode(current),
-          children: Array.from(current.children || []).slice(0, 12).map(describeNode)
-        });
-      }
-      current = current.parentElement;
-      depth += 1;
-    }
-  }
-
-  // Inspect buttons/action controls inside ancestors of the marked code block.
-  // This helps identify the assistant action toolbar without collecting message text.
-  const describeActionControl = (control) => {
-    const attributes = {};
-    for (const name of ["aria-label", "title", "data-testid", "role", "type"]) {
-      const value = control.getAttribute?.(name);
-      if (value) attributes[name] = value.slice(0, 120);
-    }
-    const parent = control.parentElement;
-    const grandparent = parent?.parentElement;
-    const describeWrapper = (node) => node ? {
-      tag: node.tagName?.toLowerCase() || "unknown",
-      attributes: ["data-testid", "role"].reduce((result, name) => {
-        const value = node.getAttribute?.(name);
-        if (value) result[name] = value.slice(0, 120);
-        return result;
-      }, {}),
-      classes: typeof node.className === "string"
-        ? node.className.trim().split(" ").filter(Boolean).slice(0, 8)
-        : []
-    } : null;
-    return {
-      tag: control.tagName?.toLowerCase() || "unknown",
-      attributes,
-      classes: typeof control.className === "string"
-        ? control.className.trim().split(" ").filter(Boolean).slice(0, 8)
-        : [],
-      parent: describeWrapper(parent),
-      grandparent: describeWrapper(grandparent)
-    };
-  };
-
-  const actionControlsByAncestorDepth = [];
-  if (markedElement) {
-    let current = markedElement;
-    let depth = 0;
-    while (current && current !== document.body && depth < 30) {
-      if (depth >= 12 && depth <= 24) {
-        const controls = Array.from(
-          current.querySelectorAll('button, [role="button"]')
-        );
-        const labelledControls = controls.filter((control) =>
-          control.hasAttribute("aria-label") ||
-          control.hasAttribute("title") ||
-          control.hasAttribute("data-testid")
-        );
-        actionControlsByAncestorDepth.push({
-          depth,
-          controlCount: controls.length,
-          labelledControlCount: labelledControls.length,
-          controls: labelledControls.slice(0, 8).map(describeActionControl)
-        });
-      }
-      current = current.parentElement;
-      depth += 1;
-    }
-  }
-
-  // Current ChatGPT DOM places the assistant response and its action toolbar
-  // as sibling children of one turn wrapper. The toolbar has the semantic
-  // class "turn-action-controls" and an accessible Read aloud button.
-  // Require both signals; fail closed if the UI structure changes.
-  const belongsToAssistantTurn = (element) => {
-    let current = element;
-    let depth = 0;
-    while (current && current !== document.body && depth < 30) {
-      const toolbar = Array.from(current.children || []).find((child) =>
-        child.classList?.contains("turn-action-controls")
-      );
-      if (toolbar) {
-        const hasReadAloud = Array.from(
-          toolbar.querySelectorAll('button, [role="button"]')
-        ).some((control) => {
-          const label = (control.getAttribute("aria-label") || "").trim().toLowerCase();
-          return label === "прочитать вслух" || label === "read aloud";
-        });
-        const isInResponseContent = Array.from(current.children || []).some(
-          (child) => child !== toolbar && child.contains(element)
-        );
-        return hasReadAloud && isInResponseContent;
-      }
-      current = current.parentElement;
-      depth += 1;
-    }
-    return false;
-  };
-
-  const assistantTurnCodeBlocks = allCodeBlocks.filter(belongsToAssistantTurn);
-  // Match markers on the actual code element, whether or not it is wrapped in <pre>.
-  const marked = assistantTurnCodeBlocks.filter(hasMarker)
-    .map((element) => element.textContent || "");
-  const assistantCodeBlocks = assistantTurnCodeBlocks.length;
-  const assistantMarkedCodeBlocks = marked.length;
+  const assistantCodeBlocks = allCodeBlocks.filter(
+    (element) => element.classList.contains("text-size-code")
+  );
+  const markedCandidates = assistantCodeBlocks.filter(hasMarker);
+  const marked = markedCandidates.map(
+    (element) => element.textContent || ""
+  );
 
   const pageText = marked.join("\n");
-  if (pageText.length > 60_000) {
+  if (pageText.length > 60000) {
     throw new Error("Marked code blocks exceed the 60000-character transfer limit");
   }
 
@@ -367,26 +206,104 @@ function extractMarkedBlocksFromPage() {
     pageText,
     diagnostics: {
       assistantMessages: assistantMessages.length,
-      assistantTurnCodeBlocks: assistantCodeBlocks,
-      assistantCodeBlocks,
-      assistantMarkedCodeBlocks,
-      allCodeBlocks: allCodeBlocks.length,
-      markedCodeBlocks: markedCodeBlocks.length,
-      markedPreformatted: markedPreformatted.length,
-      markedElements: markedElements.length,
-      markedBlockAncestors,
-      // Describe marker-bearing leaf nodes and their ancestors without collecting text or HTML.
-      markedElementStructures: markedElements.slice(0, 5).map((element) => ({
-        ancestors: describeAncestors(element)
-      })),
-      nearbyStructure,
-      actionControlsByAncestorDepth
+      assistantCodeBlocks: assistantCodeBlocks.length,
+      assistantMarkedCodeBlocks: marked.length,
+      totalCodeBlocks: allCodeBlocks.length
     }
   };
 }
 
+function renderCodeBlocks(statuses) {
+  blocksListElement.replaceChildren();
+
+  const blocks = Array.isArray(statuses) ? statuses : [];
+  if (blocks.length === 0) {
+    blocksPanelElement.hidden = true;
+    return;
+  }
+
+  blocksPanelElement.hidden = false;
+
+  blocks.forEach((block) => {
+    if (!block || typeof block.block_id !== "string") return;
+
+    const item = document.createElement("div");
+    item.className = "block-item";
+
+    const id = document.createElement("p");
+    id.className = "block-id";
+    id.textContent = block.block_id;
+
+    const state = document.createElement("p");
+    state.className = "block-state";
+    state.textContent = "Статус: " + String(block.status || "UNKNOWN");
+
+    item.append(id, state);
+
+    if (block.status === "NEW" || block.status === "ALREADY_SEEN") {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "execute-action";
+      button.textContent = "Выполнить";
+      button.addEventListener("click", () => executeCodeBlock(block.block_id));
+      item.append(button);
+    }
+
+    blocksListElement.append(item);
+  });
+
+  if (blocksListElement.childElementCount === 0) {
+    blocksPanelElement.hidden = true;
+  }
+}
+
+async function executeCodeBlock(blockId) {
+  setActionButtonsDisabled(true);
+  statusElement.textContent = "Executor: выполнение блока…";
+  resultElement.textContent = "";
+  updateCopyButton();
+
+  try {
+    const request = createRequest(
+      "EXECUTE_CODE_BLOCK",
+      {},
+      { block_id: blockId }
+    );
+
+    const response = await sendNativeRequest(request, EXECUTOR_TIMEOUT_MS);
+    setConnectionStatus(true);
+
+    const execution = response.result || {};
+
+    if (response.status === "COMPLETED") {
+      if (execution.timed_out) {
+        statusElement.textContent = "Executor: превышено время выполнения";
+      } else if (execution.exit_code === 0) {
+        statusElement.textContent = "Executor: выполнение успешно";
+      } else {
+        statusElement.textContent =
+          "Executor: завершено с кодом " + String(execution.exit_code);
+      }
+    } else {
+      statusElement.textContent = "Executor: " + response.status;
+    }
+
+    resultElement.textContent = JSON.stringify(response, null, 2);
+    updateCopyButton();
+  } catch (error) {
+    if (showNativeConnectionError(error)) setConnectionStatus(false);
+    statusElement.textContent = "Executor: ошибка выполнения";
+    resultElement.textContent = error.message;
+    updateCopyButton();
+  } finally {
+    setActionButtonsDisabled(false);
+  }
+}
+
 async function runPageReader() {
-  actionButtons.forEach((item) => { item.disabled = true; });
+  setActionButtonsDisabled(true);
+  blocksListElement.replaceChildren();
+  blocksPanelElement.hidden = true;
   statusElement.textContent = "Page Reader: проверка вкладки…";
   resultElement.textContent = "";
 
@@ -433,6 +350,7 @@ async function runPageReader() {
     }
 
     const result = response.result || {};
+    renderCodeBlocks(result.statuses);
     statusElement.textContent = "Page Reader: CLB обработал " + (result.count ?? 0) + " блок(ов)";
     // Deliberately show metadata only; never echo code into the popup.
     resultElement.textContent = JSON.stringify({
@@ -452,7 +370,7 @@ async function runPageReader() {
     resultElement.textContent = error.message;
     updateCopyButton();
   } finally {
-    actionButtons.forEach((item) => { item.disabled = false; });
+    setActionButtonsDisabled(false);
   }
 }
 

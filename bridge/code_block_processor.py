@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from .code_block_registry import CodeBlockRegistry
+from .code_block_source_store import CodeBlockSourceStore
 
 from .code_block_parser import CodeBlock, CodeBlockParseError, parse_code_blocks
 
@@ -49,6 +50,7 @@ def process_code_block_page(
     max_block_chars: int = 32_768,
     max_blocks: int = 32,
     registry: CodeBlockRegistry | None = None,
+    source_store: CodeBlockSourceStore | None = None,
 ) -> list[ProcessedCodeBlock]:
     """Parse a page, journal each valid block, and return validated blocks.
 
@@ -84,6 +86,12 @@ def process_code_block_page(
         else:
             registration = registry.register(block.block_id, block.content)
         registry_status = registration["status"]
+        if source_store is not None and registry_status in {"NEW", "ALREADY_SEEN"}:
+            if registry is None:
+                raise ValueError("Source storage requires the code-block registry")
+            source_store.ensure(
+                block.block_id, block.content, registration["sha256"]
+            )
         sequence = registration["sequence"]
         event = {
             "NEW": "BLOCK_DETECTED",

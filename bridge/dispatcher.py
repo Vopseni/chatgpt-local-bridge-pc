@@ -10,6 +10,8 @@ from typing import Any
 from .audit import AuditLog
 from .code_block_audit import CodeBlockAuditLog
 from .code_block_registry import CodeBlockRegistry
+from .code_block_source_store import CodeBlockSourceStore
+from .code_block_executor import execute_bash
 from .code_block_processor import process_code_block_page
 from .paths import PathDenied, PathPolicy
 from .policy import decide
@@ -27,6 +29,7 @@ class Dispatcher:
         max_request_bytes: int = MAX_REQUEST_BYTES,
         code_block_audit: CodeBlockAuditLog | None = None,
         code_block_registry: CodeBlockRegistry | None = None,
+        code_block_source_store: CodeBlockSourceStore | None = None,
     ):
         self.paths = paths
         self.audit = audit
@@ -35,6 +38,7 @@ class Dispatcher:
         self.max_request_bytes = max_request_bytes
         self.code_block_audit = code_block_audit
         self.code_block_registry = code_block_registry
+        self.code_block_source_store = code_block_source_store
 
     def handle(self, raw: bytes | str) -> dict[str, Any]:
         started = time.monotonic()
@@ -133,6 +137,7 @@ class Dispatcher:
                 source="chrome",
                 request_id=request_id,
                 registry=self.code_block_registry,
+                source_store=self.code_block_source_store,
             )
             return {
                 "count": len(blocks),
@@ -148,6 +153,24 @@ class Dispatcher:
                     }
                     for item in blocks
                 ],
+            }
+        if operation == "EXECUTE_CODE_BLOCK":
+            if target or set(args) != {"block_id"}:
+                raise ValueError("EXECUTE_CODE_BLOCK requires only arguments.block_id")
+            block_id = args["block_id"]
+            if not isinstance(block_id, str):
+                raise ValueError("block_id must be text")
+            if self.code_block_source_store is None or self.code_block_registry is None:
+                raise ValueError("Code-block source storage is not configured")
+
+            source = self.code_block_source_store.get(block_id)
+            registration = self.code_block_registry.register(block_id, source)
+            if registration["status"] != "ALREADY_SEEN":
+                raise ValueError("Stored source does not match the registered block")
+
+            return {
+                "block_id": block_id,
+                **execute_bash(source),
             }
         if operation == "LIST_FILES":
             if set(target) != {"path"} or set(args) - {"max_entries"}:

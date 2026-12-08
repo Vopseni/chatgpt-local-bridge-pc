@@ -1,7 +1,7 @@
 """Local authorization policy. Client-supplied approval fields are ignored."""
 
 AUTO_ALLOW = frozenset({
-    "PING", "LIST_FILES", "READ_FILE", "SYSTEM_STATUS", "PROCESS_CODE_BLOCK_PAGE",
+    "PING", "LIST_FILES", "READ_FILE", "SYSTEM_STATUS", "PROCESS_CODE_BLOCK_PAGE", "EXECUTE_CODE_BLOCK",
 })
 REQUIRE_APPROVAL = frozenset({
     "WRITE_FILE", "EDIT_FILE", "APPLY_PATCH", "DELETE_FILE",

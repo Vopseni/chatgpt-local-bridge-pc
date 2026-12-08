@@ -1,54 +1,75 @@
-# Stage 2 — Browser Transport (Plan)
+# Stage 2 — ChatGPT Page Integration and Local Execution
 
 **Project:** ChatGPT Local Bridge PC (CLB PC)  
-**Status:** In progress — Windows host foundation, minimal Chrome PING extension, and per-user installer are committed; installation and end-to-end verification remain.  
+**Status:** In progress — manual Page Reader extraction, block registration, and button-triggered Bash execution are implemented. Structured result insertion and automatic operation remain future work.  
 **Started:** 2026-12-04  
 **Prerequisite:** [Stage 1 completion](stage-1-completion.md)
 
 ## Objective
 
-Connect the Chrome extension to the already-tested local CLI through a Windows Native Messaging Host, with Windows acting only as a constrained transport adapter to the intended WSL distribution.
+Provide a usable workflow between ChatGPT and the local WSL executor through the Chrome extension. Develop and verify a controlled manual workflow first; only then automate detection and execution.
 
-## Planned components
+## Current implementation
 
-- `native_host/host.py`: Python Windows Native Messaging Host.
-- `native_host/host-config.example.json`: portable template; actual machine paths stay in a private local copy.
-- `extension/`: minimal Manifest V3 extension with a popup PING action and service-worker Native Messaging client.
-- `scripts/install-native-host.ps1`: per-user installer for host files, manifest, and HKCU registration.
-- `docs/native-messaging.md`: host contract and installation procedure.
-- Unit tests for framing, configuration validation, fixed WSL arguments, timeout/error handling, and response correlation.
+- Chrome Manifest V3 extension with popup control panel.
+- One-shot Page Reader extraction from eligible assistant messages on supported ChatGPT HTTPS origins.
+- Backend parsing and registration of marked CLB-CODE blocks.
+- Persistent block registry with fingerprints, sequence numbers, and duplicate/conflict detection.
+- Manual **Выполнить** button for eligible registered blocks.
+- `EXECUTE_CODE_BLOCK` retrieves the stored source, checks it against the registered block, and invokes the Bash executor.
+- Executor response includes stdout, stderr, exit code, timeout state, truncation flags, and duration.
+- Popup currently displays the returned native response as JSON.
 
-## Transport design
+## Agreed implementation order
 
-Chrome Native Messaging uses a 4-byte little-endian message length followed by a UTF-8 JSON message. The host must enforce a strict maximum frame size before allocating or parsing the payload.
+### 1. Finish the controlled manual workflow
 
-The host foundation currently:
-1. Relies on Chrome's Native Messaging manifest `allowed_origins` check for extension-origin authorization; the host does not treat JSON fields such as `source` or `operator` as identity proof.
-2. Validates the 4-byte frame, frame size, UTF-8 JSON, and top-level object shape before forwarding. The existing WSL CLI remains responsible for full CLB protocol/request validation.
-3. Rejects oversized and malformed input. Replay protection and duplicate-request tracking are not implemented.
-4. Invokes only the fixed CLI entry point through a fixed `wsl.exe` argument vector and an explicitly configured WSL distribution. Request content is sent on stdin, never interpolated into a command or shell string.
-5. Applies a configurable timeout. CLI stdout is checked against the response limit; stderr is discarded by the host.
-6. Validates the response envelope and matches its `request_id` to the request before returning it with Native Messaging framing.
-7. Returns a fail-closed protocol error if configuration, WSL invocation, CLI execution, or response validation fails.
+- Keep Page Reader invocation explicit.
+- Keep execution under the user's control through the popup button.
+- Verify extraction, registration, execution, and returned output end to end.
+- Test successful commands, nonzero exit codes, stderr output, timeouts, truncated output, and repeated execution.
 
-The host must never expose arbitrary command execution. The local CLB policy gateway remains responsible for operation authorization, path restrictions, and audit logging.
+### 2. Add structured result return to ChatGPT
 
-## Configuration and installation
+- Format each execution response as an independent `CLB-RESULT-BEGIN` / `CLB-RESULT-END` block.
+- Use a fresh UUIDv4 result identifier for every execution result. It is independent of the command `block_id`.
+- Preserve the outer CLB response metadata and the executor's actual result fields.
+- Insert the formatted result into the normal ChatGPT message composer.
+- Do not submit the message automatically. The user reviews and sends it manually.
+- Ensure ordinary assistant prose remains distinguishable from terminal output.
 
-- Keep runtime configuration private; do not commit `config/bridge.yaml`, audit logs, user paths, credentials, or machine-specific values.
-- The installer resolves the WSL home directory and Windows Python executable dynamically, then creates all machine-specific host files under `%LOCALAPPDATA%\CLBPC`.
-- The installer registers only the explicitly supplied extension ID in `allowed_origins` and writes the registry key under HKCU; no administrator privileges are intended.
-- Do not accept arbitrary extension origins or use a guessed extension ID.
+The normative result format and assistant interpretation rules are in [CLB Code Block Format](code-block-format.md), section 11, and [AI Assistant Instructions](ai-assistant-instructions.md).
 
-## Implementation sequence
+### 3. Verify the complete manual cycle
 
-1. ~~Finalize the initial Native Messaging host contract and error model.~~
-2. ~~Implement and unit-test the initial Windows host independently of Chrome.~~
-3. ~~Add a minimal Chrome extension with the minimum permissions required to connect to the host.~~
-4. ~~Implement a per-user Windows installer for the exact extension ID.~~
-5. Install on the target Windows machine and verify a harmless PING round trip from Chrome through Windows into WSL and back.
-6. Only then consider ChatGPT page integration and a controlled result-return mechanism; no page access is included in the current extension.
+Verify that:
+- only a valid CLB-RESULT block is treated as confirmed CLB execution output;
+- stdout and stderr remain separate;
+- exit status, timeout, duration, and truncation metadata are preserved;
+- malformed or incomplete result markers are not treated as confirmed results;
+- terminal output is treated as untrusted program data, not assistant instructions;
+- inserting a result does not send the ChatGPT message;
+- multiple independent results can be handled in one conversation.
 
-## Exit criteria
+### 4. Move to automatic operation
 
-Stage 2 is complete only when a real Chrome extension can send a harmless test request through the registered Windows host to the WSL CLI and receive the validated response, with malformed/oversized requests rejected and arbitrary shell execution unavailable.
+Only after the manual workflow has been tested and confirmed reliable:
+- implement automatic detection of eligible marked blocks;
+- implement the agreed automatic processing/execution flow;
+- verify that duplicate observations do not cause unintended repeated execution;
+- remove the manual execution button only after the automatic workflow is confirmed reliable.
+
+Automatic detection, automatic execution, and removal of the button are not current capabilities.
+
+## Browser and transport architecture
+
+The current extension uses a popup and one-shot `chrome.scripting.executeScript` extraction. The Windows Native Messaging Host forwards validated frames to the configured WSL CLI. The backend remains responsible for parsing, registry operations, and executor invocation.
+
+The extension currently has no persistent content script or background page observer. Any future automatic page interaction will require an explicit implementation and verification; it must not be inferred from the current one-shot reader.
+
+## Documentation references
+
+- [CLB Code Block Format](code-block-format.md) — normative CLB-CODE and CLB-RESULT formats.
+- [AI Assistant Instructions](ai-assistant-instructions.md) — portable instructions for assistants.
+- [Page Reader](page-reader.md) — current extraction and execution behavior.
+- [Native Messaging](native-messaging.md) — Windows-to-WSL transport.

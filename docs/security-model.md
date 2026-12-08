@@ -1,5 +1,7 @@
 # Security Model
 
+**Status:** this document describes intended security objectives and design controls, not a claim that every control is implemented or independently verified. The current project is a development build. The marked-code execution path is implemented and `EXECUTE_CODE_BLOCK` is currently configured as `AUTO_ALLOW`; a complete interactive approval UI is not implemented. Security hardening and a broader review remain deferred project work.
+
 ## Security objectives
 
 - Prevent arbitrary command execution from ChatGPT content.
@@ -14,7 +16,7 @@
 2. Permanently denied operation, path or executable: DENY.
 3. Outside allowed roots or violates limits: DENY.
 4. Explicit auto-allow rule: execute the fixed handler.
-5. Approval-required rule: show a local approval request.
+5. Approval-required rule: the target design is to show a local approval request. In the current implementation, the approval UI/lifecycle is not implemented; such a request cannot be completed interactively.
 6. Unknown operation: DENY.
 
 No request field can weaken local policy.
@@ -36,11 +38,11 @@ No request field can weaken local policy.
 - Use absolute executable paths and validated argument schemas where external programs are required.
 - Do not allow arbitrary executable selection.
 - Apply timeouts, output caps and process termination.
-- Goose is restricted to registered scenarios and constrained tools; arbitrary shell is unavailable.
+- A complete Goose scenario workflow is not currently verified. `EXECUTE_RAW_SHELL` is denied by policy, while the separate marked-code `EXECUTE_CODE_BLOCK` operation currently invokes the Bash executor under its configured `AUTO_ALLOW` decision. Do not conflate these two operations.
 
 ## Approval
 
-Approval must be local and explicit. It must display the operation, exact target, meaningful arguments and a digest of the immutable request. Approval expires, is single-use and cannot be supplied by a ChatGPT JSON field.
+**Target design:** approval should be local and explicit, display the operation, exact target, meaningful arguments and a digest of the immutable request, expire, be single-use, and never be supplied by a ChatGPT JSON field. **Current status:** the interactive approval UI and complete lifecycle are not implemented.
 
 ## Audit
 

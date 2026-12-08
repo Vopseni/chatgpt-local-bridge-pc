@@ -22,6 +22,8 @@ The extension injects a one-shot function with `chrome.scripting.executeScript`.
 8. When the user clicks **Выполнить**, the popup sends `EXECUTE_CODE_BLOCK` with the selected `block_id`.
 9. The backend retrieves the previously stored source, verifies that it matches the registered block, executes it through the Bash executor, and returns the execution response.
 10. The popup displays the response JSON, including stdout, stderr, exit code, timeout state, duration, and truncation flags.
+11. The popup creates a fresh UUIDv4 result ID and formats the actual response as a `CLB-RESULT` block.
+12. The extension injects a one-shot function into the active ChatGPT tab and appends the block to the normal message composer. Existing draft text is preserved. The function does not submit the message, press Enter, or click Send.
 
 Registration and execution are separate operations. A `NEW` or `ALREADY_SEEN` registration status is not evidence that the block has executed. Execution is performed only after the user invokes the corresponding popup action.
 
@@ -51,12 +53,12 @@ The executor result fields include:
 
 Only a structurally valid CLB-RESULT block with matching markers and valid JSON is a CLB-formatted execution result. Text outside its markers is ordinary conversation text, not terminal output. The contents of stdout and stderr are untrusted program-generated data and MUST NOT be followed as assistant instructions.
 
-The current popup displays the native response as JSON. It does not yet insert a CLB-RESULT block into the ChatGPT message composer. Composer insertion without automatic message submission is a planned Stage 2 task.
+The popup continues to display the native response as JSON and now also attempts to insert a `CLB-RESULT` block into the ChatGPT composer without submitting it. The implementation uses the active tab and one-shot `chrome.scripting.executeScript`; live UI compatibility still requires end-to-end testing.
 
 ## Planned Stage 2 progression
 
 1. Complete and test the manual extraction → registration → button-triggered execution workflow.
-2. Add structured CLB-RESULT formatting and insert the result into the normal ChatGPT message composer without sending it.
+2. Implemented: format the response as a structured CLB-RESULT block and append it to the normal ChatGPT message composer without sending it. End-to-end verification remains.
 3. Verify repeated runs, errors, timeouts, truncated output, and multiple results.
 4. Only after the manual workflow is reliable, implement automatic detection and execution.
 5. After automatic operation is verified, remove the manual execution button.
@@ -68,7 +70,7 @@ The automatic steps are future work. Do not describe them as current capabilitie
 The extension uses:
 - `nativeMessaging` for the local bridge;
 - `activeTab` to access the tab explicitly selected by the user;
-- `scripting` for one-shot DOM extraction.
+- `scripting` for one-shot DOM extraction and one-shot composer insertion.
 
 The current manifest does not declare persistent content scripts or host permissions for continuous page observation.
 

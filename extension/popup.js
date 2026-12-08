@@ -376,8 +376,10 @@ function extractMarkedBlocksFromPage() {
   const domChains = markedCodeBlocks.map((element) => {
     const chain = [];
     let current = element;
-    for (let depth = 0; current && current !== document.body && depth < 16; depth += 1) {
-      chain.push(describeElement(current));
+    for (let depth = 0; current && current !== document.body && depth < 40; depth += 1) {
+      const description = describeElement(current);
+      description.childElementCount = current.childElementCount;
+      chain.push(description);
       current = current.parentElement;
     }
     return chain;

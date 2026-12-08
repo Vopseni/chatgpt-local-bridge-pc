@@ -300,37 +300,55 @@ async function runOperation(operation) {
 // This function is serialized by chrome.scripting and runs in the ChatGPT page.
 // It returns only marked code-block text plus non-sensitive extraction counters.
 function extractMarkedBlocksFromPage() {
-  const assistantMessages = Array.from(
-    document.querySelectorAll('[data-message-author-role="assistant"]')
-  );
+  // Keep the original, proven code-node discovery. ChatGPT's message-role
+  // attribute is not stable across all page layouts / deployments.
   const allCodeBlocks = Array.from(document.querySelectorAll("code"));
+  const candidateCodeBlocks = allCodeBlocks.filter((element) =>
+    element.matches("code.text-size-code") ||
+    (element.textContent || "").includes("CLB-CODE-BEGIN") ||
+    (element.textContent || "").includes("CLB-CODE-END")
+  );
 
   const hasMarker = (element) => {
     const value = element.textContent || "";
     return value.includes("CLB-CODE-BEGIN") || value.includes("CLB-CODE-END");
   };
+  const markedCodeBlocks = candidateCodeBlocks.filter(hasMarker);
 
-  const assistantCodeBlocks = assistantMessages.flatMap((message) =>
-    Array.from(message.querySelectorAll("code.text-size-code"))
-  );
-  const markedByMessage = assistantMessages.map((message) =>
-    Array.from(message.querySelectorAll("code.text-size-code"))
-      .filter(hasMarker)
-      .map((element) => element.textContent || "")
-  );
-
-  // ChatGPT keeps the whole conversation in the DOM. Only read the most
-  // recent assistant turn containing CLB markers; otherwise old executable
-  // blocks from earlier turns can be offered again after "Continue".
-  let latestMarkedTurnIndex = -1;
-  for (let index = markedByMessage.length - 1; index >= 0; index -= 1) {
-    if (markedByMessage[index].length > 0) {
-      latestMarkedTurnIndex = index;
-      break;
+  // Prefer a conversation-turn wrapper when present. The role attribute
+  // selector used previously is intentionally not required.
+  const findTurnContainer = (element) => {
+    let current = element.parentElement;
+    while (current && current !== document.body) {
+      const testId = current.getAttribute("data-testid") || "";
+      const turn = current.getAttribute("data-turn") || "";
+      if (/^conversation-turn-/.test(testId) || turn === "assistant") {
+        return current;
+      }
+      current = current.parentElement;
     }
+    return null;
+  };
+
+  const groups = [];
+  const groupByContainer = new Map();
+  for (const element of markedCodeBlocks) {
+    const container = findTurnContainer(element);
+    // If ChatGPT does not expose a turn wrapper, retain each marked code
+    // element as a separate fallback group; never sweep in older blocks.
+    const key = container || element;
+    let group = groupByContainer.get(key);
+    if (!group) {
+      group = { container, elements: [] };
+      groupByContainer.set(key, group);
+      groups.push(group);
+    }
+    group.elements.push(element);
   }
-  const marked = latestMarkedTurnIndex >= 0
-    ? markedByMessage[latestMarkedTurnIndex]
+
+  const selectedGroup = groups.length ? groups[groups.length - 1] : null;
+  const marked = selectedGroup
+    ? selectedGroup.elements.map((element) => element.textContent || "")
     : [];
   const pageText = marked.join("\n");
   if (pageText.length > 60000) {
@@ -340,16 +358,15 @@ function extractMarkedBlocksFromPage() {
   return {
     pageText,
     diagnostics: {
-      assistantMessages: assistantMessages.length,
-      assistantCodeBlocks: assistantCodeBlocks.length,
+      assistantMessages: document.querySelectorAll('[data-message-author-role="assistant"]').length,
+      assistantCodeBlocks: candidateCodeBlocks.length,
       assistantMarkedCodeBlocks: marked.length,
       totalCodeBlocks: allCodeBlocks.length,
-      selectedAssistantTurn: latestMarkedTurnIndex >= 0
-        ? latestMarkedTurnIndex + 1
+      selectedAssistantTurn: selectedGroup
+        ? groups.length
         : null,
-      ignoredOlderMarkedTurns: markedByMessage
-        .slice(0, Math.max(0, latestMarkedTurnIndex))
-        .filter((blocks) => blocks.length > 0).length
+      ignoredOlderMarkedTurns: Math.max(0, groups.length - 1),
+      turnContainerFound: Boolean(selectedGroup && selectedGroup.container)
     }
   };
 }

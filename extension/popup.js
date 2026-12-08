@@ -332,7 +332,7 @@ function extractMarkedBlocksFromPage() {
   const marked = latestMarkedTurnIndex >= 0
     ? markedByMessage[latestMarkedTurnIndex]
     : [];
-  const pageText = marked.join("\\n");
+  const pageText = marked.join("\n");
   if (pageText.length > 60000) {
     throw new Error("Marked code blocks exceed the 60000-character transfer limit");
   }

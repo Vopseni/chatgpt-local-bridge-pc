@@ -1,7 +1,7 @@
 # Stage 2 — ChatGPT Page Integration and Local Execution
 
 **Project:** ChatGPT Local Bridge PC (CLB PC)  
-**Status:** In progress — manual Page Reader extraction, block registration, and button-triggered Bash execution are implemented. Structured result insertion and automatic operation remain future work.  
+**Status:** In progress — manual Page Reader extraction, block registration, button-triggered Bash execution, and CLB-RESULT composer insertion are implemented. Live ChatGPT UI verification and automatic operation remain.  
 **Started:** 2026-12-04  
 **Prerequisite:** [Stage 1 completion](stage-1-completion.md)
 
@@ -18,7 +18,7 @@ Provide a usable workflow between ChatGPT and the local WSL executor through the
 - Manual **Выполнить** button for eligible registered blocks.
 - `EXECUTE_CODE_BLOCK` retrieves the stored source, checks it against the registered block, and invokes the Bash executor.
 - Executor response includes stdout, stderr, exit code, timeout state, truncation flags, and duration.
-- Popup currently displays the returned native response as JSON.
+- Popup displays the returned native response as JSON and inserts a structured CLB-RESULT block into the active ChatGPT composer without submitting it. The insertion implementation awaits end-to-end verification.
 
 ## Agreed implementation order
 
@@ -29,20 +29,23 @@ Provide a usable workflow between ChatGPT and the local WSL executor through the
 - Verify extraction, registration, execution, and returned output end to end.
 - Test successful commands, nonzero exit codes, stderr output, timeouts, truncated output, and repeated execution.
 
-### 2. Add structured result return to ChatGPT
+### 2. Structured result return to ChatGPT (implemented; verification pending)
 
-- Format each execution response as an independent `CLB-RESULT-BEGIN` / `CLB-RESULT-END` block.
+- Format each execution response as an independent `CLB-RESULT-BEGIN` / `CLB-RESULT-END` block. Implemented in the extension popup.
 - Use a fresh UUIDv4 result identifier for every execution result. It is independent of the command `block_id`.
 - Preserve the outer CLB response metadata and the executor's actual result fields.
-- Insert the formatted result into the normal ChatGPT message composer.
-- Do not submit the message automatically. The user reviews and sends it manually.
+- Append the formatted result to the normal ChatGPT message composer, preserving any existing draft. Implemented using one-shot script injection.
+- Do not submit the message automatically. The user reviews and sends it manually. The implementation does not press Enter or click Send.
 - Ensure ordinary assistant prose remains distinguishable from terminal output.
 
 The normative result format and assistant interpretation rules are in [CLB Code Block Format](code-block-format.md), section 11, and [AI Assistant Instructions](ai-assistant-instructions.md).
 
 ### 3. Verify the complete manual cycle
 
-Verify that:
+Verify end-to-end in the live ChatGPT UI that:
+- the result is inserted in the correct composer and remains editable;
+- existing draft text is preserved;
+- no message is submitted automatically;
 - only a valid CLB-RESULT block is treated as confirmed CLB execution output;
 - stdout and stderr remain separate;
 - exit status, timeout, duration, and truncation metadata are preserved;

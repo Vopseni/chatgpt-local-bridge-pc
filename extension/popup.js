@@ -15,7 +15,7 @@ function createClbResultBlock(response) {
     "CLB-RESULT-BEGIN | " + resultId,
     JSON.stringify(payload, null, 2),
     "CLB-RESULT-END | " + resultId
-  ].join("\\n");
+  ].join("\n");
 }
 
 // This function is serialized into the ChatGPT tab. It only edits the composer;
@@ -51,7 +51,7 @@ function insertTextIntoChatGPTComposer(resultText) {
   if (isContentEditable) {
     composer.focus();
     const existingText = composer.innerText || composer.textContent || "";
-    const insertion = existingText.trim() ? "\\n\\n" + resultText : resultText;
+    const insertion = existingText.trim() ? "\n\n" + resultText : resultText;
 
     const selection = window.getSelection();
     const range = document.createRange();
@@ -87,7 +87,7 @@ function insertTextIntoChatGPTComposer(resultText) {
     return { inserted: true, kind: "contenteditable" };
   }
 
-  const insertion = composer.value.trim() ? "\\n\\n" + resultText : resultText;
+  const insertion = composer.value.trim() ? "\n\n" + resultText : resultText;
   const end = composer.value.length;
   composer.focus();
   composer.setRangeText(insertion, end, end, "end");

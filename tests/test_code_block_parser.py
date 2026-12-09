@@ -65,7 +65,7 @@ class CodeBlockParserTests(unittest.TestCase):
 
     def test_accepts_invisible_unicode_characters_in_marker_lines(self):
         page = (
-            "\\ufeffCLB-CODE-BEGIN\u200b ｜ CLB-UNICODE-0001\n"
+            "\ufeffCLB-CODE-BEGIN\u200b ｜ CLB-UNICODE-0001\n"
             "echo hello\n"
             "CLB-CODE-END ｜ CLB-UNICODE-0001"
         )

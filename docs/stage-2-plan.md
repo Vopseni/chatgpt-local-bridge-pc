@@ -1,7 +1,7 @@
 # Stage 2 — ChatGPT Page Integration and Local Execution
 
 **Project:** ChatGPT Local Bridge PC (CLB PC)  
-**Status:** In progress — manual Page Reader extraction, block registration, button-triggered Bash execution, and CLB-RESULT composer insertion are implemented. Live ChatGPT UI verification and automatic operation remain.  
+**Status:** Manual end-to-end happy path verified in the live ChatGPT UI. Additional execution edge-case tests and automatic operation remain.  
 **Started:** 2026-12-04  
 **Prerequisite:** [Stage 1 completion](stage-1-completion.md)
 
@@ -29,7 +29,7 @@ Provide a usable workflow between ChatGPT and the local WSL executor through the
 - Verify extraction, registration, execution, and returned output end to end.
 - Test successful commands, nonzero exit codes, stderr output, timeouts, truncated output, and repeated execution.
 
-### 2. Structured result return to ChatGPT (implemented; verification pending)
+### 2. Structured result return to ChatGPT (implemented; basic end-to-end verification passed)
 
 - Format each execution response as an independent `CLB-RESULT-BEGIN` / `CLB-RESULT-END` block. Implemented in the extension popup.
 - Use a fresh UUIDv4 result identifier for every execution result. It is independent of the command `block_id`.
@@ -42,7 +42,9 @@ The normative result format and assistant interpretation rules are in [CLB Code 
 
 ### 3. Verify the complete manual cycle
 
-Verify end-to-end in the live ChatGPT UI that:
+**Passed in the live ChatGPT UI:** one valid marked block was extracted and registered, its Bash command executed successfully (`exit_code: 0`, stdout `PAGE_READER_TEST_OK`, empty stderr, no timeout or truncation), and a valid CLB-RESULT was inserted into the normal composer without automatic submission. The user manually pressed Send.
+
+**Still to verify:**
 - the result is inserted in the correct composer and remains editable;
 - existing draft text is preserved;
 - no message is submitted automatically;

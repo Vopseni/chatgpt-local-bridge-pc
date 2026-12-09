@@ -63,6 +63,17 @@ class CodeBlockParserTests(unittest.TestCase):
         with self.assertRaises(CodeBlockParseError):
             parse_code_blocks("CLB-CODE-BEGIN | ../bad\nx\nCLB-CODE-END | ../bad")
 
+    def test_accepts_invisible_unicode_characters_in_marker_lines(self):
+        page = (
+            "\\ufeffCLB-CODE-BEGIN\u200b ｜ CLB-UNICODE-0001\n"
+            "echo hello\n"
+            "CLB-CODE-END ｜ CLB-UNICODE-0001"
+        )
+        blocks = parse_code_blocks(page)
+        self.assertEqual(len(blocks), 1)
+        self.assertEqual(blocks[0].block_id, "CLB-UNICODE-0001")
+        self.assertEqual(blocks[0].content, "echo hello")
+
     def test_enforces_block_size_limit(self):
         with self.assertRaises(CodeBlockParseError):
             parse_code_blocks(

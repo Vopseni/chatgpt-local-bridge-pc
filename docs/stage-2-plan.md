@@ -1,7 +1,7 @@
 # Stage 2 — ChatGPT Page Integration and Local Execution
 
 **Project:** ChatGPT Local Bridge PC (CLB PC)  
-**Status:** Manual end-to-end happy path verified in the live ChatGPT UI. Additional execution edge-case tests and automatic operation remain.  
+**Status:** Basic manual UI cycle was verified with a local test command. A separate real-world Luckfox Pico command-execution test passed through WSL and SSH, but CLB-RESULT insertion into the ChatGPT composer did not occur in that Luckfox conversation. The full workflow for that real-world task is therefore only partially verified. Additional insertion troubleshooting, execution edge-case tests, and automatic operation remain.  
 **Started:** 2026-12-04  
 **Prerequisite:** [Stage 1 completion](stage-1-completion.md)
 
@@ -42,7 +42,9 @@ The normative result format and assistant interpretation rules are in [CLB Code 
 
 ### 3. Verify the complete manual cycle
 
-**Passed in the live ChatGPT UI:** one valid marked block was extracted and registered, its Bash command executed successfully (`exit_code: 0`, stdout `PAGE_READER_TEST_OK`, empty stderr, no timeout or truncation), and a valid CLB-RESULT was inserted into the normal composer without automatic submission. The user manually pressed Send.
+**Previously passed in the live ChatGPT UI (local test):** one valid marked block was extracted and registered, its Bash command executed successfully (`exit_code: 0`, stdout `PAGE_READER_TEST_OK`, empty stderr, no timeout or truncation), and a valid CLB-RESULT was inserted into the normal composer without automatic submission. The user manually pressed Send. This confirms the basic insertion path for that test, but does not establish that insertion works in every conversation or after every real-world command.
+
+**Real-world external-target test — Luckfox Pico (2026-12-09):** a marked Bash command was processed by CLBPC, executed in WSL, connected over SSH to the Luckfox Pico, collected diagnostic output, and returned a successful executor response (`COMPLETED`, `AUTO_ALLOW`, `exit_code: 0`). However, the CLB-RESULT was not inserted into the ChatGPT message composer in that Luckfox conversation. Therefore, this test verifies command transport, execution, SSH access, and result generation/return from the executor, but **does not verify successful composer insertion** for this run. Do not describe the complete ChatGPT-to-local-execution-to-composer cycle as passed on the Luckfox task.
 
 **Still to verify:**
 - the result is inserted in the correct composer and remains editable;

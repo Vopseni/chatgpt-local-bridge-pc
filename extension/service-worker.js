@@ -1,6 +1,13 @@
 const NATIVE_HOST_NAME = "com.clbpc.native_host";
 const NATIVE_TIMEOUT_MS = 130_000;
 
+// Open the persistent CLB interface in Chrome's side panel instead of
+// the short-lived action popup. The panel remains mounted while the user
+// interacts with the ChatGPT page.
+chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch((error) => {
+  console.error("CLB side panel setup failed:", error);
+});
+
 function createPingRequest() {
   return {
     protocol: "clb/1",

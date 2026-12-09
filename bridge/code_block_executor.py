@@ -8,6 +8,9 @@ from pathlib import Path
 from typing import Any
 
 
+DEFAULT_MAX_OUTPUT_BYTES = 64 * 1024
+
+
 def _decode_limited(value: bytes | str | None, limit: int) -> tuple[str, bool]:
     if value is None:
         data = b""
@@ -24,7 +27,7 @@ def execute_bash(
     source: str,
     *,
     timeout_seconds: int = 120,
-    max_output_bytes: int = 12_000,
+    max_output_bytes: int = DEFAULT_MAX_OUTPUT_BYTES,
 ) -> dict[str, Any]:
     """Run source as stdin for Bash; no shell command is constructed."""
     if not isinstance(source, str):

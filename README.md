@@ -9,7 +9,7 @@
 - Strict JSON request parsing and protocol validation.
 - Local policy decisions and bounded filesystem operations.
 - PING and SYSTEM_STATUS diagnostics through Chrome, Windows Native Messaging, and WSL.
-- Chrome Manifest V3 extension with a popup-based control panel.
+- Chrome Manifest V3 extension with a persistent Chrome Side Panel control panel.
 - Page Reader extracts marked code blocks from assistant messages in the active ChatGPT page.
 - The backend parses and registers marked blocks, assigning persistent sequence numbers and detecting repeated IDs or changed-content conflicts.
 - The extension presents eligible blocks with a manual **Выполнить** action.
@@ -22,16 +22,16 @@
 ## Current execution workflow
 
 1. The assistant authors a CLB-CODE block using the format in [CLB Code Block Format](docs/code-block-format.md).
-2. The user opens the extension popup and explicitly invokes Page Reader.
+2. The user opens the extension Side Panel and explicitly invokes Page Reader.
 3. The extension extracts eligible marked blocks from the active ChatGPT page and submits them to the local backend.
 4. The backend validates and registers the blocks. Registration alone does not execute them.
 5. The user clicks **Выполнить** for an eligible block.
-6. The backend executes the stored source and returns the execution result to the extension popup.
+6. The backend executes the stored source and returns the execution result to the Side Panel.
 7. The extension inserts a uniquely identified `CLB-RESULT` block at the end of the active ChatGPT composer. Existing draft text is preserved; the message is never sent automatically.
 
-The popup displays the returned response as JSON and attempts to insert a structured `CLB-RESULT` block into the active ChatGPT composer. The insertion is implemented but still requires end-to-end verification against the live ChatGPT UI. It never clicks Send or submits the form.
+The Side Panel displays the complete returned response as JSON. The extension counts Unicode code points in the formatted result: up to and including 8,000 characters, it inserts the complete `CLB-RESULT` into the ChatGPT composer; above 8,000, it inserts an instruction and provides sequential copy-part controls. Each copied part, including its header/instruction, is no longer than 8,000 characters. The user sends parts manually and the extension never clicks Send.
 
-After the manual workflow is reliable, the next planned step is automatic detection/processing and execution without requiring the user to press the extension button. That automation is not part of the current implementation.
+The manual workflow has been exercised end to end, including a 400-line stdout test with no truncation. Automatic detection/insertion/execution is not part of the current implementation; it is the next planned development stage and will be approached separately after the manual workflow is accepted.
 
 ## CLB formats and assistant setup
 
@@ -45,9 +45,8 @@ Execution results use independent `CLB-RESULT-BEGIN` / `CLB-RESULT-END` markers 
 
 ## Not implemented or not yet verified
 
-- End-to-end verification of composer insertion across current ChatGPT composer DOM variants.
-- Automatic marked-block detection and execution without a manual popup action.
-- Removal of the manual execution button after the automatic workflow has been tested and confirmed reliable.
+- Automatic marked-block detection and execution without a manual Side Panel action.
+- Removal of the manual execution button only after the automatic workflow has been tested and confirmed reliable.
 - Successful installation and portability validation on a clean second Windows machine.
 - Production-level security review and hardening.
 - Local approval UI and a complete approval lifecycle.

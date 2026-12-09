@@ -12,6 +12,10 @@
     "scripting",
     "sidePanel"
   ],
+  "host_permissions": [
+    "https://chatgpt.com/*",
+    "https://chat.openai.com/*"
+  ],
   "background": {
     "service_worker": "service-worker.js"
   },

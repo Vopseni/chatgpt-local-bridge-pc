@@ -21,11 +21,7 @@ The outer Markdown fence (three backticks) is presentation syntax only; it is no
 
 ```text
 CLB-CODE-BEGIN | CLB-<UUIDv4>
-TARGET: <target>
-ACTION: <action>
-
-<block body>
-
+<shell commands only>
 CLB-CODE-END | CLB-<same UUIDv4>
 ```
 
@@ -79,18 +75,9 @@ The registry is authoritative for the sequence. Separate browser windows, tabs, 
 
 The registry migrates the existing version-1 format to version 2. Existing entries are assigned numbers in ascending `first_seen` timestamp order; if timestamps are equal, block ID is used as a stable tie-breaker. This reconstructs the best available order from the metadata already stored. New entries continue from the next number.
 
-## 5. TARGET and ACTION headers
+## 5. Block body content
 
-The recommended headers describe intended context and purpose:
-
-```text
-TARGET: Ubuntu-22.04
-ACTION: DIAGNOSTIC
-```
-
-They are descriptive metadata, not authorization. They do not grant permission to execute commands or bypass policy.
-
-The current parser treats the content between the markers as opaque text and does not independently validate TARGET or ACTION values. Do not claim otherwise.
+The text between the markers is passed to the Bash executor as command input. Therefore, the body MUST contain only the intended shell commands or script. Do not put descriptive metadata such as `TARGET:` or `ACTION:`, explanatory labels, or nested Markdown fences in the body; Bash would receive those lines as input. Put the target, purpose, and explanation in ordinary assistant prose outside the marked block.
 
 ## 6. Page Reader and DOM scope
 

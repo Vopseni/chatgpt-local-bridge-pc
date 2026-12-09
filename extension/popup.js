@@ -331,6 +331,16 @@ function extractMarkedBlocksFromPage() {
   };
 
   const turnContainers = markedCodeBlocks.map(findTurnContainer);
+  const getAncestorPath = (element) => {
+    const path = [];
+    let current = element;
+    for (let depth = 0; current && current !== document.body && depth < 40; depth += 1) {
+      path.push(current);
+      current = current.parentElement;
+    }
+    return path;
+  };
+  const ancestorPaths = markedCodeBlocks.map(getAncestorPath);
 
   // When ChatGPT omits explicit turn attributes, group blocks by their
   // nearest common ancestor only when it is close to both blocks in the DOM.
@@ -417,16 +427,6 @@ function extractMarkedBlocksFromPage() {
   };
   const markerIds = markedCodeBlocks.map(getMarkerId);
   const selectedMarkerIds = selectedGroup ? selectedGroup.elements.map(getMarkerId) : [];
-  const getAncestorPath = (element) => {
-    const path = [];
-    let current = element;
-    for (let depth = 0; current && current !== document.body && depth < 40; depth += 1) {
-      path.push(current);
-      current = current.parentElement;
-    }
-    return path;
-  };
-  const ancestorPaths = markedCodeBlocks.map(getAncestorPath);
   const domChains = ancestorPaths.map((path) => path.map((element) => {
     const description = describeElement(element);
     description.childElementCount = element.childElementCount;

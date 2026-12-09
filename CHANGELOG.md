@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-10 — Manual executor output and oversized-result handling
+
+- Confirmed the Bash executor retains up to 64 KiB (65,536 bytes) independently for stdout and stderr, with separate truncation flags. A 400-line test (~47 KB stdout) returned every line from `LIMIT64_LINE_001` through `LIMIT64_LINE_400`, the `LIMIT64_TEST_END` marker, `exit_code: 0`, `timed_out: false`, and both truncation flags false. The exact 64 KiB boundary was intentionally not tested; the configured cap remains the agreed working limit.
+- Confirmed oversized-result handling: results over 8,000 Unicode code points are not inserted wholesale into the composer. The overflow instruction is inserted instead; the full result remains in the Side Panel and can be copied sequentially in numbered parts. Each complete part is capped at 8,000 characters; part 1 includes the instruction. Nothing is sent automatically.
+- Updated portable AI-assistant instructions to require waiting for all numbered parts, preserving their order and exact fragment boundaries, and verifying the reconstructed CLB-RESULT before analysis. The assistant must not claim access to Side Panel contents it has not received.
+- Recorded the current manual workflow as verified; automatic insertion/detection/execution remains a separate next-stage task.
+
+
 ## Unreleased
 
 - Increased the Bash executor output cap to 64 KiB (65,536 bytes) independently for stdout and stderr; retained explicit per-stream truncation flags and added regression coverage.

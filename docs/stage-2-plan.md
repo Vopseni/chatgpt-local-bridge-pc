@@ -18,7 +18,7 @@ Provide a usable workflow between ChatGPT and the local WSL executor through the
 - Manual **Выполнить** button for eligible registered blocks.
 - `EXECUTE_CODE_BLOCK` retrieves the stored source, checks it against the registered block, and invokes the Bash executor.
 - Executor response includes stdout, stderr, exit code, timeout state, truncation flags, and duration.
-- Popup displays the returned native response as JSON and inserts a structured CLB-RESULT block into the active ChatGPT composer without submitting it. The insertion implementation awaits end-to-end verification.
+- Popup displays the returned native response as JSON and inserts a structured CLB-RESULT block into the ChatGPT composer without submitting it. The popup now captures the ChatGPT tab ID before execution, targets that same tab afterward, and verifies that the complete result text is present in the composer DOM. This DOM check still requires live verification of ChatGPT editor-state synchronization.
 
 ## Agreed implementation order
 
@@ -45,6 +45,8 @@ The normative result format and assistant interpretation rules are in [CLB Code 
 **Previously passed in the live ChatGPT UI (local test):** one valid marked block was extracted and registered, its Bash command executed successfully (`exit_code: 0`, stdout `PAGE_READER_TEST_OK`, empty stderr, no timeout or truncation), and a valid CLB-RESULT was inserted into the normal composer without automatic submission. The user manually pressed Send. This confirms the basic insertion path for that test, but does not establish that insertion works in every conversation or after every real-world command.
 
 **Real-world external-target test — Luckfox Pico (2026-12-09):** a marked Bash command was processed by CLBPC, executed in WSL, connected over SSH to the Luckfox Pico, collected diagnostic output, and returned a successful executor response (`COMPLETED`, `AUTO_ALLOW`, `exit_code: 0`). However, the CLB-RESULT was not inserted into the ChatGPT message composer in that Luckfox conversation. Therefore, this test verifies command transport, execution, SSH access, and result generation/return from the executor, but **does not verify successful composer insertion** for this run. Do not describe the complete ChatGPT-to-local-execution-to-composer cycle as passed on the Luckfox task.
+
+**Composer insertion hardening (2026-12-09):** `extension/popup.js` was updated in commit `c237840b901673a052667efa12cae7a2c89fd599`. The intended ChatGPT tab is captured before execution, insertion targets that captured tab even if focus changes, and the injected function checks that the full CLB-RESULT text appears in the composer DOM. The DOM check is not proof of React/editor internal state synchronization; a live test is still required.
 
 **Still to verify:**
 - the result is inserted in the correct composer and remains editable;

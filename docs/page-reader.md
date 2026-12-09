@@ -45,6 +45,8 @@ The normative result format is specified in [CLB Code Block Format](code-block-f
 
 A CLB-RESULT block is separate from CLB-CODE and is not eligible for command extraction. It uses its own UUIDv4 result ID, independent of the command's `block_id`. Its JSON payload represents the relevant outer CLB response metadata and the executor result.
 
+The Bash executor retains up to 64 KiB (65,536 bytes) independently for each stream. If a stream exceeds this limit, it is truncated and its corresponding truncation flag is set.
+
 The executor result fields include:
 - `block_id`: ID of the command block that was executed;
 - `stdout` and `stderr`: separate captured output streams;

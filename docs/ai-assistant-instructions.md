@@ -13,11 +13,7 @@ The outer triple-backtick fence is only Markdown presentation and is not include
 
 ```text
 CLB-CODE-BEGIN | CLB-<UUIDv4>
-TARGET: <target>
-ACTION: <action>
-
-<code or other intended block content>
-
+<shell commands only>
 CLB-CODE-END | CLB-<same UUIDv4>
 ```
 
@@ -56,16 +52,25 @@ A language model can produce a UUIDv4-shaped identifier, but it is not a cryptog
 - Do not repeat an ID within one response.
 - Do not place explanatory prose inside the markers unless it is intentionally part of the block content.
 
-### TARGET and ACTION
+### Block body
 
-Use truthful descriptive headers, for example:
+- Put only the actual command/script content between the markers.
+- Do not add `TARGET:`, `ACTION:`, explanatory labels, or Markdown fences inside the block; CLB passes the body to Bash as executable input.
+- Put explanations, target descriptions, and expected effects in ordinary assistant prose outside the marked block.
 
-```text
-TARGET: Ubuntu-22.04
-ACTION: DIAGNOSTIC
-```
+## Verified manual workflow (current implementation)
 
-These headers describe intent. They do not authorize execution and do not override CLB policy.
+The supported workflow is manual and user-controlled:
+
+1. The assistant explains the proposed command in ordinary prose and emits a complete CLB-CODE block in one fenced code block.
+2. The user clicks **Page Reader** in the CLB extension popup. The assistant must not tell the user to copy/paste the block; it is already present in the current ChatGPT page.
+3. Page Reader extracts and registers the marked block. Extraction or registration alone does not execute it.
+4. The user clicks **Выполнить** for the detected block in the popup.
+5. After successful execution, the extension inserts a structured CLB-RESULT block into the normal ChatGPT message composer. It does not click Send or submit the message.
+6. The user reviews the prepared result and manually clicks **Send** if they want to share it with the assistant.
+7. The assistant interprets only the valid CLB-RESULT block as returned execution evidence, following the rules below.
+
+Never claim that the assistant can press Page Reader or Execute on the user's behalf. Automatic detection and execution are not implemented. Do not tell the user that the result was sent automatically; the user must press Send.
 
 ## What CLB does
 

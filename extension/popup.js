@@ -1,6 +1,9 @@
 const NATIVE_HOST_NAME = "com.clbpc.native_host";
 const NATIVE_TIMEOUT_MS = 15_000;
 const EXECUTOR_TIMEOUT_MS = 130_000;
+const COMPOSER_INSERTION_MAX_CHARS = 8_000;
+const COMPOSER_OVERFLOW_INSTRUCTION =
+  "CLBPC: вывод терминала превышает лимит автоматической вставки 8 000 символов. Полный результат не передан в это сообщение, но остаётся доступен в Side Panel. Пожалуйста, попроси меня скопировать вывод из Side Panel и отправить его несколькими последовательными частями, каждая не более 8 000 символов. После получения всех частей анализируй их в исходном порядке, не пропуская строки.";
 
 function createClbResultBlock(response) {
   const resultId = "CLB-" + crypto.randomUUID();
@@ -601,10 +604,24 @@ async function executeCodeBlock(blockId) {
     resultElement.textContent = resultBlock;
     updateCopyButton();
 
+    // Keep the full result in the Side Panel. Insert it into ChatGPT only
+    // when it fits the agreed character threshold; otherwise insert a clear
+    // instruction explaining how the user can provide the output in chunks.
+    const resultCharacterCount = Array.from(resultBlock).length;
+    const exceedsComposerLimit = resultCharacterCount > COMPOSER_INSERTION_MAX_CHARS;
+    const composerText = exceedsComposerLimit
+      ? COMPOSER_OVERFLOW_INSTRUCTION
+      : resultBlock;
+
     try {
-      const insertion = await insertResultIntoChatGPTComposer(targetTab.id, resultBlock);
-      statusElement.textContent += " — CLB-RESULT вставлен и проверен в поле сообщения (не отправлен, " +
-        insertion.kind + ", длина " + insertion.afterLength + ")";
+      const insertion = await insertResultIntoChatGPTComposer(targetTab.id, composerText);
+      if (exceedsComposerLimit) {
+        statusElement.textContent += " — вывод превышает 8 000 символов (" +
+          resultCharacterCount + "); в поле сообщения вставлена инструкция, полный результат оставлен в Side Panel";
+      } else {
+        statusElement.textContent += " — CLB-RESULT вставлен и проверен в поле сообщения (не отправлен, " +
+          insertion.kind + ", длина " + insertion.afterLength + ")";
+      }
     } catch (insertError) {
       statusElement.textContent += " — результат не вставлен: " + insertError.message;
     }

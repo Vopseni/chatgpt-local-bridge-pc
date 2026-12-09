@@ -113,7 +113,7 @@ function insertTextIntoChatGPTComposer(resultText) {
 }
 
 async function getActiveChatGPTTab() {
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
   if (!tab?.id || !tab.url) {
     throw new Error("Не удалось определить активную вкладку ChatGPT");
   }
@@ -619,6 +619,7 @@ async function executeCodeBlock(blockId) {
 }
 
 async function runPageReader() {
+  // In Side Panel context, resolve the active tab in the last-focused browser window.
   setActionButtonsDisabled(true);
   blocksListElement.replaceChildren();
   blocksPanelElement.hidden = true;
@@ -626,7 +627,7 @@ async function runPageReader() {
   resultElement.textContent = "";
 
   try {
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
     if (!tab?.id || !tab.url) {
       throw new Error("Не удалось определить активную вкладку");
     }

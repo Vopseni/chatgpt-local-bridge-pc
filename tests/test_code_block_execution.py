@@ -57,6 +57,20 @@ class CodeBlockExecutionTests(unittest.TestCase):
         self.assertTrue(result["timed_out"])
         self.assertIsNone(result["exit_code"])
 
+    def test_default_output_limit_is_64_kib_per_stream(self):
+        source = (
+            "printf '%070000d' 0 | tr '0' 'A'\\n"
+            "printf '%070000d' 0 | tr '0' 'B' >&2"
+        )
+        result = execute_bash(source)
+
+        self.assertEqual(len(result["stdout"].encode("utf-8")), 64 * 1024)
+        self.assertEqual(len(result["stderr"].encode("utf-8")), 64 * 1024)
+        self.assertTrue(result["stdout"].startswith("A"))
+        self.assertTrue(result["stderr"].startswith("B"))
+        self.assertTrue(result["stdout_truncated"])
+        self.assertTrue(result["stderr_truncated"])
+
     def test_dispatcher_executes_only_registered_stored_source(self):
         source = "printf 'CLB_EXECUTOR_OK\\n'"
         digest = hashlib.sha256(source.encode()).hexdigest()

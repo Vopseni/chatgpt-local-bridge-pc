@@ -23,7 +23,7 @@ The extension injects a one-shot function with `chrome.scripting.executeScript`.
 9. The backend retrieves the previously stored source, verifies that it matches the registered block, executes it through the Bash executor, and returns the execution response.
 10. The popup displays the response JSON, including stdout, stderr, exit code, timeout state, duration, and truncation flags.
 11. The popup creates a fresh UUIDv4 result ID and formats the actual response as a `CLB-RESULT` block.
-12. The extension injects a one-shot function into the active ChatGPT tab and appends the block to the normal message composer. Existing draft text is preserved. The function does not submit the message, press Enter, or click Send.
+12. Before execution, the popup captures the active ChatGPT tab ID and validates its HTTPS origin. After execution, the extension injects a one-shot function into that same tab (even if the active tab changes meanwhile). The function appends the block to the normal message composer, preserves existing draft text, and checks that the complete result text is present in the composer DOM. This DOM check does not by itself prove that ChatGPT's internal editor state has synchronized. The function does not submit the message, press Enter, or click Send.
 
 Registration and execution are separate operations. A `NEW` or `ALREADY_SEEN` registration status is not evidence that the block has executed. Execution is performed only after the user invokes the corresponding popup action.
 

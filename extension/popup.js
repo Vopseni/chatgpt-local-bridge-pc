@@ -330,21 +330,65 @@ function extractMarkedBlocksFromPage() {
     return null;
   };
 
-  const groups = [];
-  const groupByContainer = new Map();
-  for (const element of markedCodeBlocks) {
-    const container = findTurnContainer(element);
-    // If ChatGPT does not expose a turn wrapper, retain each marked code
-    // element as a separate fallback group; never sweep in older blocks.
-    const key = container || element;
-    let group = groupByContainer.get(key);
-    if (!group) {
-      group = { container, elements: [] };
-      groupByContainer.set(key, group);
-      groups.push(group);
+  const turnContainers = markedCodeBlocks.map(findTurnContainer);
+
+  // When ChatGPT omits explicit turn attributes, group blocks by their
+  // nearest common ancestor only when it is close to both blocks in the DOM.
+  // In the observed ChatGPT layout, blocks in one assistant response meet
+  // at distance 9, while blocks in different responses meet much higher up
+  // (distance 24). Keep this conservative and leave isolated blocks alone.
+  const SAME_MESSAGE_ANCESTOR_DISTANCE_LIMIT = 12;
+  const parents = markedCodeBlocks.map((_, index) => index);
+  const findRoot = (index) => {
+    while (parents[index] !== index) {
+      parents[index] = parents[parents[index]];
+      index = parents[index];
     }
-    group.elements.push(element);
+    return index;
+  };
+  const joinGroups = (a, b) => {
+    const rootA = findRoot(a);
+    const rootB = findRoot(b);
+    if (rootA !== rootB) parents[rootB] = rootA;
+  };
+
+  for (let a = 0; a < markedCodeBlocks.length; a += 1) {
+    for (let b = a + 1; b < markedCodeBlocks.length; b += 1) {
+      const containerA = turnContainers[a];
+      const containerB = turnContainers[b];
+      if (containerA || containerB) {
+        if (containerA && containerA === containerB) joinGroups(a, b);
+        continue;
+      }
+
+      const pathA = ancestorPaths[a];
+      const pathB = ancestorPaths[b];
+      const commonAncestor = pathA.find((node) => pathB.includes(node));
+      if (!commonAncestor) continue;
+      const distanceA = pathA.indexOf(commonAncestor);
+      const distanceB = pathB.indexOf(commonAncestor);
+      if (distanceA > SAME_MESSAGE_ANCESTOR_DISTANCE_LIMIT ||
+          distanceB > SAME_MESSAGE_ANCESTOR_DISTANCE_LIMIT) continue;
+
+      const branchA = pathA[distanceA - 1];
+      const branchB = pathB[distanceB - 1];
+      if (!branchA || !branchB || branchA === branchB) continue;
+      joinGroups(a, b);
+    }
   }
+
+  const groupsByRoot = new Map();
+  for (let index = 0; index < markedCodeBlocks.length; index += 1) {
+    const root = findRoot(index);
+    let group = groupsByRoot.get(root);
+    if (!group) {
+      group = { container: turnContainers[index], elements: [], firstIndex: index, lastIndex: index };
+      groupsByRoot.set(root, group);
+    }
+    group.elements.push(markedCodeBlocks[index]);
+    group.lastIndex = index;
+  }
+  const groups = Array.from(groupsByRoot.values()).sort((a, b) => a.lastIndex - b.lastIndex);
 
   const selectedGroup = groups.length ? groups[groups.length - 1] : null;
   const marked = selectedGroup
@@ -446,6 +490,10 @@ function extractMarkedBlocksFromPage() {
       selectedAssistantTurn: selectedGroup ? groups.length : null,
       ignoredOlderMarkedTurns: Math.max(0, groups.length - 1),
       turnContainerFound: Boolean(selectedGroup && selectedGroup.container),
+      groupingStrategy: markedCodeBlocks.length === 0
+        ? "none"
+        : (turnContainers.some(Boolean) ? "turn-container-plus-nearby-ancestor" : "nearby-common-ancestor"),
+      sameMessageAncestorDistanceLimit: SAME_MESSAGE_ANCESTOR_DISTANCE_LIMIT,
       selectedMarkerIds,
       allMarkedMarkerIds: markerIds,
       markedBlockDomChains: domChains,

@@ -19,7 +19,7 @@ Provide a usable workflow between ChatGPT and the local WSL executor through the
 - Manual **Выполнить** button for eligible registered blocks.
 - `EXECUTE_CODE_BLOCK` retrieves the stored source, checks it against the registered block, and invokes the Bash executor.
 - Executor response includes stdout, stderr, exit code, timeout state, truncation flags, and duration.
-- Side Panel displays the returned native response and inserts a structured CLB-RESULT block into the ChatGPT composer without submitting it. The panel is expected to remain open while the user interacts with the ChatGPT page; this behavior requires live verification.
+- Side Panel displays the full returned native response. Composer insertion uses an 8,000-character threshold: at or below the threshold, the full structured CLB-RESULT is inserted; above it, a short instruction is inserted asking the assistant to request the full output from the user in sequential chunks. The complete result remains available in the Side Panel. Nothing is submitted automatically.
 
 ## Agreed implementation order
 
@@ -31,6 +31,8 @@ Provide a usable workflow between ChatGPT and the local WSL executor through the
 - Test successful commands, nonzero exit codes, stderr output, timeouts, truncated output, and repeated execution.
 
 ### 2. Structured result return to ChatGPT (implemented; basic end-to-end verification passed)
+
+**Large-output handling (implemented):** the extension counts Unicode characters in the complete formatted CLB-RESULT. Results up to and including 8,000 characters are inserted in full. Larger results remain available in the Side Panel, while the composer receives an instruction asking the assistant to request the output from the user in sequential chunks of at most 8,000 characters. The instruction explicitly avoids implying that the assistant can access the omitted Side Panel content. Manual boundary and end-to-end verification are pending.
 
 - Format each execution response as an independent `CLB-RESULT-BEGIN` / `CLB-RESULT-END` block.
 - Use a fresh UUIDv4 result identifier for every execution result. It is independent of the command `block_id`.

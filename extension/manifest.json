@@ -1,20 +1,23 @@
 {
   "manifest_version": 3,
   "name": "ChatGPT Local Bridge PC",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Explicit local diagnostics and marked-block reading on ChatGPT pages.",
-  "minimum_chrome_version": "105",
+  "minimum_chrome_version": "114",
   "permissions": [
     "nativeMessaging",
     "clipboardWrite",
     "activeTab",
-    "scripting"
+    "scripting",
+    "sidePanel"
   ],
   "background": {
     "service_worker": "service-worker.js"
   },
+  "side_panel": {
+    "default_path": "popup.html"
+  },
   "action": {
-    "default_title": "CLB PC",
-    "default_popup": "popup.html"
+    "default_title": "Открыть ChatGPT Local Bridge PC"
   }
 }

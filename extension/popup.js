@@ -47,12 +47,14 @@ function insertTextIntoChatGPTComposer(resultText) {
 
   const isContentEditable = composer.isContentEditable ||
     composer.getAttribute("contenteditable") === "true";
+  const readText = () => isContentEditable
+    ? (composer.innerText || composer.textContent || "")
+    : String(composer.value || "");
+  const beforeText = readText();
+  const insertion = beforeText.trim() ? "\n\n" + resultText : resultText;
+  composer.focus();
 
   if (isContentEditable) {
-    composer.focus();
-    const existingText = composer.innerText || composer.textContent || "";
-    const insertion = existingText.trim() ? "\n\n" + resultText : resultText;
-
     const selection = window.getSelection();
     const range = document.createRange();
     range.selectNodeContents(composer);
@@ -60,14 +62,13 @@ function insertTextIntoChatGPTComposer(resultText) {
     selection.removeAllRanges();
     selection.addRange(range);
 
-    let inserted = false;
     try {
-      inserted = document.execCommand("insertText", false, insertion);
+      document.execCommand("insertText", false, insertion);
     } catch (_) {
-      inserted = false;
+      // The DOM fallback below is used only if the expected text is absent.
     }
 
-    if (!inserted) {
+    if (!readText().includes(resultText)) {
       const fallbackRange = document.createRange();
       fallbackRange.selectNodeContents(composer);
       fallbackRange.collapse(false);
@@ -78,47 +79,63 @@ function insertTextIntoChatGPTComposer(resultText) {
       selection.removeAllRanges();
       selection.addRange(caret);
     }
-
-    composer.dispatchEvent(new InputEvent("input", {
-      bubbles: true,
-      inputType: "insertText",
-      data: insertion
-    }));
-    return { inserted: true, kind: "contenteditable" };
+  } else {
+    const end = composer.value.length;
+    composer.setRangeText(insertion, end, end, "end");
   }
 
-  const insertion = composer.value.trim() ? "\n\n" + resultText : resultText;
-  const end = composer.value.length;
-  composer.focus();
-  composer.setRangeText(insertion, end, end, "end");
   composer.dispatchEvent(new InputEvent("input", {
     bubbles: true,
     inputType: "insertText",
     data: insertion
   }));
-  return { inserted: true, kind: "textarea" };
+
+  const afterText = readText();
+  if (!afterText.includes(resultText)) {
+    return {
+      inserted: false,
+      reason: "Текст CLB-RESULT не обнаружен в поле ввода после попытки вставки",
+      kind: isContentEditable ? "contenteditable" : "textarea",
+      beforeLength: beforeText.length,
+      afterLength: afterText.length,
+      resultLength: resultText.length
+    };
+  }
+
+  return {
+    inserted: true,
+    verified: true,
+    kind: isContentEditable ? "contenteditable" : "textarea",
+    beforeLength: beforeText.length,
+    afterLength: afterText.length,
+    resultLength: resultText.length
+  };
 }
 
-async function insertResultIntoChatGPTComposer(resultBlock) {
+async function getActiveChatGPTTab() {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (!tab?.id || !tab.url) {
-    throw new Error("Не удалось определить активную вкладку для вставки результата");
+    throw new Error("Не удалось определить активную вкладку ChatGPT");
   }
 
   const parsedUrl = new URL(tab.url);
   const allowedHosts = new Set(["chatgpt.com", "chat.openai.com"]);
   if (parsedUrl.protocol !== "https:" || !allowedHosts.has(parsedUrl.hostname)) {
-    throw new Error("Открой вкладку ChatGPT и повтори выполнение: результат не вставлен");
+    throw new Error("Перед выполнением открой нужный разговор на chatgpt.com или chat.openai.com");
   }
+  return { id: tab.id, url: tab.url };
+}
 
+async function insertResultIntoChatGPTComposer(tabId, resultBlock) {
   const injected = await chrome.scripting.executeScript({
-    target: { tabId: tab.id },
+    target: { tabId },
     func: insertTextIntoChatGPTComposer,
     args: [resultBlock]
   });
   const outcome = injected?.[0]?.result;
-  if (!outcome?.inserted) {
-    throw new Error(outcome?.reason || "Не удалось вставить результат в поле сообщения");
+  if (!outcome?.inserted || outcome.verified !== true) {
+    const details = outcome?.reason || "Не удалось подтвердить вставку в поле сообщения";
+    throw new Error(details);
   }
   return outcome;
 }
@@ -553,6 +570,9 @@ async function executeCodeBlock(blockId) {
   updateCopyButton();
 
   try {
+    // Capture the intended ChatGPT tab before execution. The active tab may
+    // change while the WSL command is running.
+    const targetTab = await getActiveChatGPTTab();
     const request = createRequest(
       "EXECUTE_CODE_BLOCK",
       {},
@@ -582,8 +602,9 @@ async function executeCodeBlock(blockId) {
     updateCopyButton();
 
     try {
-      await insertResultIntoChatGPTComposer(resultBlock);
-      statusElement.textContent += " — CLB-RESULT добавлен в поле сообщения (не отправлен)";
+      const insertion = await insertResultIntoChatGPTComposer(targetTab.id, resultBlock);
+      statusElement.textContent += " — CLB-RESULT вставлен и проверен в поле сообщения (не отправлен, " +
+        insertion.kind + ", длина " + insertion.afterLength + ")";
     } catch (insertError) {
       statusElement.textContent += " — результат не вставлен: " + insertError.message;
     }

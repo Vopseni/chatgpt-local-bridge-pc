@@ -18,7 +18,7 @@ Provide a usable workflow between ChatGPT and the local WSL executor through the
 - Persistent block registry with fingerprints, sequence numbers, and duplicate/conflict detection.
 - Manual **Выполнить** button for eligible registered blocks.
 - `EXECUTE_CODE_BLOCK` retrieves the stored source, checks it against the registered block, and invokes the Bash executor.
-- Executor response includes stdout, stderr, exit code, timeout state, truncation flags, and duration.
+- Executor response includes stdout, stderr, exit code, timeout state, truncation flags, and duration. Each stream is capped independently at 64 KiB (65,536 bytes).
 - Side Panel displays the full returned native response. Composer insertion uses an 8,000-character threshold: at or below the threshold, the full structured CLB-RESULT is inserted; above it, a short instruction is inserted asking the assistant to request the full output from the user in sequential chunks. The complete result remains available in the Side Panel. Nothing is submitted automatically.
 
 ## Agreed implementation order

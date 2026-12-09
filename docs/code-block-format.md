@@ -173,6 +173,9 @@ Requirements:
    - `stdout_truncated`: whether standard output was truncated;
    - `stderr_truncated`: whether standard error was truncated;
    - `duration_ms`: execution duration in milliseconds.
+11. The current Bash executor retains up to 65,536 bytes (64 KiB) independently
+    for `stdout` and `stderr`. If a stream exceeds its limit, its corresponding
+    truncation flag MUST be true; a truncated stream is not complete output.
 9. An outer CLB response may also contain an `error` object. Include it when
    relevant. Do not invent execution fields or claim that execution occurred
    when no execution result was returned.

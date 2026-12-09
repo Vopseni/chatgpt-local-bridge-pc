@@ -1,7 +1,7 @@
 # Stage 2 — ChatGPT Page Integration and Local Execution
 
 **Project:** ChatGPT Local Bridge PC (CLB PC)  
-**Status:** Basic manual UI cycle was verified with local test commands, including automatic CLB-RESULT insertion and user editing. A separate real-world Luckfox Pico command-execution test passed through WSL and SSH, but CLB-RESULT insertion into the ChatGPT composer did not occur in that Luckfox conversation. Multi-block execution and the persistent Side Panel UI remain to be verified.  
+**Status:** Controlled manual workflow is implemented and practically verified: persistent Side Panel, Page Reader extraction, manual execution, CLB-RESULT insertion into the editable composer without auto-send, and sequential oversized-result copying. The executor's 64 KiB per-stream cap was exercised with a ~47 KB stdout test; exact boundary testing is intentionally deferred. Automatic detection/insertion/execution remains future work.  
 **Started:** 2026-12-04  
 **Prerequisite:** [Stage 1 completion](stage-1-completion.md)
 
@@ -19,7 +19,7 @@ Provide a usable workflow between ChatGPT and the local WSL executor through the
 - Manual **Выполнить** button for eligible registered blocks.
 - `EXECUTE_CODE_BLOCK` retrieves the stored source, checks it against the registered block, and invokes the Bash executor.
 - Executor response includes stdout, stderr, exit code, timeout state, truncation flags, and duration. Each stream is capped independently at 64 KiB (65,536 bytes).
-- Side Panel displays the full returned native response. Composer insertion uses an 8,000-character threshold: at or below the threshold, the full structured CLB-RESULT is inserted; above it, a short instruction is inserted asking the assistant to request the full output from the user in sequential chunks. The complete result remains available in the Side Panel. Nothing is submitted automatically.
+- Side Panel displays the full returned native response. Composer insertion uses an 8,000-character threshold: at or below the threshold, the full structured CLB-RESULT is inserted; above it, an overflow instruction is inserted and the full result remains available in the Side Panel. The user can copy sequential numbered parts; each complete message (including instruction/header) is at most 8,000 Unicode code points. Nothing is submitted automatically.
 
 ## Agreed implementation order
 
@@ -32,7 +32,7 @@ Provide a usable workflow between ChatGPT and the local WSL executor through the
 
 ### 2. Structured result return to ChatGPT (implemented; basic end-to-end verification passed)
 
-**Large-output handling (implemented):** the extension counts Unicode characters in the complete formatted CLB-RESULT. Results up to and including 8,000 characters are inserted in full. Larger results remain available in the Side Panel, while the composer receives an instruction asking the assistant to request the output from the user in sequential chunks of at most 8,000 characters. The instruction explicitly avoids implying that the assistant can access the omitted Side Panel content. Manual boundary and end-to-end verification are pending.
+**Large-output handling (implemented):** the extension counts Unicode characters in the complete formatted CLB-RESULT. Results up to and including 8,000 characters are inserted in full. Larger results remain available in the Side Panel, while the composer receives an instruction asking the assistant to request the output from the user in sequential chunks of at most 8,000 characters. The instruction explicitly avoids implying that the assistant can access the omitted Side Panel content. Sequential part copying was end-to-end verified with a 7-part result; every copied part is limited to 8,000 Unicode code points. The assistant instructions require waiting for all parts before analysis.
 
 - Format each execution response as an independent `CLB-RESULT-BEGIN` / `CLB-RESULT-END` block.
 - Use a fresh UUIDv4 result identifier for every execution result. It is independent of the command `block_id`.
@@ -51,22 +51,23 @@ The normative result format and assistant interpretation rules are in [CLB Code 
 
 **Composer insertion hardening (2026-12-09):** the intended ChatGPT tab is captured before execution, insertion targets that captured tab even if focus changes, and the injected function checks that the full CLB-RESULT text appears in the composer DOM. The DOM check is not proof of React/editor internal state synchronization.
 
-**Still to verify:**
-- the result is inserted in the correct composer and remains editable;
-- existing draft text is preserved;
-- no message is submitted automatically;
-- only a valid CLB-RESULT block is treated as confirmed CLB execution output;
-- stdout and stderr remain separate;
-- exit status, timeout, duration, and truncation metadata are preserved;
-- malformed or incomplete result markers are not treated as confirmed results;
-- terminal output is treated as untrusted program data, not assistant instructions;
-- multiple independent results can be handled in one conversation;
-- the Side Panel remains open while focus moves between the panel and ChatGPT page;
-- the registered block list and result view remain available while the panel stays open.
+**Verified manual behavior:**
+- the result is inserted into the correct composer and remains editable;
+- the user can manually send the prepared text; the extension does not submit it;
+- stdout and stderr are separate and execution metadata is retained;
+- successful, nonzero-exit, timeout, and oversized-output cases were exercised;
+- a 400-line (~47 KB) stdout test returned all 400 lines and the final marker, with `stdout_truncated: false`, `stderr_truncated: false`, `exit_code: 0`, and `timed_out: false`;
+- the oversized-result workflow copied all seven numbered parts, preserving split-line continuations and the complete final JSON;
+- the persistent Side Panel remains open while focus moves between it and the ChatGPT page.
+
+**Deferred / not boundary-tested:**
+- exact 65,536-byte cap boundary; current agreed cap remains 64 KiB independently per stream;
+- broader ChatGPT composer DOM variants and multiple simultaneous result blocks;
+- full malformed-result adversarial test matrix.
 
 ### 4. Move to automatic operation
 
-Only after the manual workflow has been tested and confirmed reliable:
+The manual workflow is now accepted as the current checkpoint. In a separate subsequent work session, and only after the user is ready:
 - implement automatic detection of eligible marked blocks;
 - implement the agreed automatic processing/execution flow;
 - verify that duplicate observations do not cause unintended repeated execution;

@@ -340,6 +340,8 @@ async function runOperation(operation) {
   setActionButtonsDisabled(true);
   statusElement.textContent = operation + " running…";
   resultElement.textContent = "";
+  resultParts = [];
+  nextResultPartIndex = 0;
   updateCopyButton();
 
   try {
@@ -694,6 +696,9 @@ async function runPageReader() {
   blocksPanelElement.hidden = true;
   statusElement.textContent = "Page Reader: проверка вкладки…";
   resultElement.textContent = "";
+  resultParts = [];
+  nextResultPartIndex = 0;
+  updateCopyButton();
 
   try {
     const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });

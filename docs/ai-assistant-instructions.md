@@ -66,9 +66,9 @@ The supported workflow is manual and user-controlled:
 2. The user clicks **Page Reader** in the CLB extension popup. The assistant must not tell the user to copy/paste the block; it is already present in the current ChatGPT page.
 3. Page Reader extracts and registers the marked block. Extraction or registration alone does not execute it.
 4. The user clicks **Выполнить** for the detected block in the popup.
-5. After successful execution, the extension inserts a structured CLB-RESULT block into the normal ChatGPT message composer. It does not click Send or submit the message.
-6. The user reviews the prepared result and manually clicks **Send** if they want to share it with the assistant.
-7. The assistant interprets only the valid CLB-RESULT block as returned execution evidence, following the rules below.
+5. After successful execution, the extension prepares the result for insertion into the normal ChatGPT message composer. If the complete formatted CLB-RESULT is at most 8,000 characters, it inserts the full block. If it exceeds 8,000 characters, it inserts a short instruction explaining that the full output remains in the Side Panel and asking the assistant to request that the user copy and send the output in sequential chunks of at most 8,000 characters. The full result remains visible and copyable in the Side Panel.
+6. The extension does not click Send or submit the message. The user reviews the prepared text and manually clicks **Send** if they want to share it with the assistant.
+7. The assistant interprets only a valid CLB-RESULT block as returned execution evidence. An overflow instruction is not the execution output; the assistant must not pretend it has seen the omitted terminal data. It should ask the user to provide the output from the Side Panel in ordered chunks, then analyze the complete sequence.
 
 Never claim that the assistant can press Page Reader or Execute on the user's behalf. Automatic detection and execution are not implemented. Do not tell the user that the result was sent automatically; the user must press Send.
 

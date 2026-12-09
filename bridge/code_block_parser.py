@@ -6,6 +6,7 @@ The parser only extracts text. It never executes or interprets the block body.
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass
 
 DEFAULT_MAX_BLOCK_CHARS = 32_768
@@ -55,8 +56,18 @@ def parse_code_blocks(
     body_chars = 0
 
     for line_number, line in enumerate(page_text.splitlines(), start=1):
-        begin = _BEGIN_LINE.fullmatch(line)
-        end = _END_LINE.fullmatch(line)
+        # ChatGPT's rendered code DOM can contain invisible Unicode formatting
+        # characters or compatibility-width punctuation. Normalize only the
+        # marker-checking view; preserve the original command body verbatim.
+        marker_line = unicodedata.normalize("NFKC", line)
+        marker_line = marker_line.translate({
+            ord("\u200b"): None,
+            ord("\u200c"): None,
+            ord("\u200d"): None,
+            ord("\ufeff"): None,
+        })
+        begin = _BEGIN_LINE.fullmatch(marker_line)
+        end = _END_LINE.fullmatch(marker_line)
 
         if begin:
             block_id = begin.group(1)
@@ -84,7 +95,7 @@ def parse_code_blocks(
             body_chars = 0
             continue
 
-        if _MARKER_PREFIX.match(line):
+        if _MARKER_PREFIX.match(marker_line):
             raise CodeBlockParseError(f"Malformed block marker at line {line_number}")
 
         if active_id is not None:

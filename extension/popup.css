@@ -187,3 +187,7 @@ button.execute-action {
   margin: 0;
   background: #188038;
 }
+
+.parts-progress {
+  margin: 8px 10px 12px;
+}

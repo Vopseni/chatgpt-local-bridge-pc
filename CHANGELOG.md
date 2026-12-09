@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Increased the Bash executor output cap to 64 KiB (65,536 bytes) independently for stdout and stderr; retained explicit per-stream truncation flags and added regression coverage.
+
 - Verified the refactored shared JSON transport in Chrome: PING and SYSTEM_STATUS both returned correlated, valid responses; all 37 Python unit tests passed (development Windows 10 + WSL2, 2026-12-04).
 
 - Refactored the popup Native Messaging client to accept a complete CLB JSON request envelope and independently validate the correlated response; PING and SYSTEM_STATUS now call this shared transport.

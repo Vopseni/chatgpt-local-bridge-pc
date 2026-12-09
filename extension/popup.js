@@ -153,12 +153,59 @@ const statusElement = document.getElementById("status");
 const connectionStatusElement = document.getElementById("connection-status");
 const resultElement = document.getElementById("result");
 const copyResultButton = document.getElementById("copy-result");
+const copyNextPartButton = document.getElementById("copy-next-part");
+const partsProgressElement = document.getElementById("parts-progress");
+let resultParts = [];
+let nextResultPartIndex = 0;
 const blocksPanelElement = document.getElementById("blocks-panel");
 const blocksListElement = document.getElementById("blocks-list");
 const actionButtons = [pingButton, systemStatusButton, pageReaderButton];
 
 function updateCopyButton() {
   copyResultButton.disabled = !resultElement.textContent.trim();
+  copyNextPartButton.disabled = resultParts.length === 0 || nextResultPartIndex >= resultParts.length;
+  if (resultParts.length === 0) {
+    partsProgressElement.textContent = "";
+  } else if (nextResultPartIndex >= resultParts.length) {
+    partsProgressElement.textContent = "Все части скопированы (" + resultParts.length + "/" + resultParts.length + ").";
+  } else {
+    partsProgressElement.textContent = "Готово частей: " + nextResultPartIndex + "/" + resultParts.length +
+      ". Следующая: " + (nextResultPartIndex + 1) + "/" + resultParts.length + ".";
+  }
+}
+
+function prepareResultParts(resultBlock) {
+  const chars = Array.from(resultBlock);
+  const payloadChunkSize = 7_000;
+  const total = Math.ceil(chars.length / payloadChunkSize);
+  const parts = [];
+  for (let index = 0; index < total; index += 1) {
+    const payload = chars.slice(index * payloadChunkSize, (index + 1) * payloadChunkSize).join("");
+    const header = "CLBPC-OUTPUT-PART | " + (index + 1) + "/" + total;
+    const prefix = index === 0
+      ? COMPOSER_OVERFLOW_INSTRUCTION + "\\n\\n" + header + "\\n"
+      : header + "\\n";
+    const part = prefix + payload;
+    if (Array.from(part).length > COMPOSER_INSERTION_MAX_CHARS) {
+      throw new Error("Внутренняя ошибка: часть вывода превышает лимит 8 000 символов");
+    }
+    parts.push(part);
+  }
+  return parts;
+}
+
+async function copyNextResultPart() {
+  if (nextResultPartIndex >= resultParts.length) return;
+  const part = resultParts[nextResultPartIndex];
+  try {
+    await navigator.clipboard.writeText(part);
+    nextResultPartIndex += 1;
+    updateCopyButton();
+    statusElement.textContent = "Скопирована часть " + nextResultPartIndex + "/" + resultParts.length +
+      ". Вставь её в composer вместо предыдущего текста и отправь вручную.";
+  } catch (error) {
+    statusElement.textContent = "Не удалось скопировать часть. Разрешение буфера обмена не получено.";
+  }
 }
 
 function setActionButtonsDisabled(disabled) {
@@ -570,6 +617,8 @@ async function executeCodeBlock(blockId) {
   setActionButtonsDisabled(true);
   statusElement.textContent = "Executor: выполнение блока…";
   resultElement.textContent = "";
+  resultParts = [];
+  nextResultPartIndex = 0;
   updateCopyButton();
 
   try {
@@ -602,13 +651,16 @@ async function executeCodeBlock(blockId) {
 
     const resultBlock = createClbResultBlock(response);
     resultElement.textContent = resultBlock;
-    updateCopyButton();
+    resultParts = [];
+    nextResultPartIndex = 0;
 
     // Keep the full result in the Side Panel. Insert it into ChatGPT only
     // when it fits the agreed character threshold; otherwise insert a clear
     // instruction explaining how the user can provide the output in chunks.
     const resultCharacterCount = Array.from(resultBlock).length;
     const exceedsComposerLimit = resultCharacterCount > COMPOSER_INSERTION_MAX_CHARS;
+    if (exceedsComposerLimit) resultParts = prepareResultParts(resultBlock);
+    updateCopyButton();
     const composerText = exceedsComposerLimit
       ? COMPOSER_OVERFLOW_INSTRUCTION
       : resultBlock;
@@ -715,3 +767,4 @@ pingButton.addEventListener("click", () => runOperation("PING"));
 systemStatusButton.addEventListener("click", () => runOperation("SYSTEM_STATUS"));
 pageReaderButton.addEventListener("click", runPageReader);
 copyResultButton.addEventListener("click", copyResultToClipboard);
+copyNextPartButton.addEventListener("click", copyNextResultPart);

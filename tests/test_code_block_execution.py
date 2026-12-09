@@ -59,7 +59,7 @@ class CodeBlockExecutionTests(unittest.TestCase):
 
     def test_default_output_limit_is_64_kib_per_stream(self):
         source = (
-            "printf '%070000d' 0 | tr '0' 'A'\\n"
+            "printf '%070000d' 0 | tr '0' 'A'; "
             "printf '%070000d' 0 | tr '0' 'B' >&2"
         )
         result = execute_bash(source)

@@ -183,8 +183,8 @@ function prepareResultParts(resultBlock) {
     const payload = chars.slice(index * payloadChunkSize, (index + 1) * payloadChunkSize).join("");
     const header = "CLBPC-OUTPUT-PART | " + (index + 1) + "/" + total;
     const prefix = index === 0
-      ? COMPOSER_OVERFLOW_INSTRUCTION + "\\n\\n" + header + "\\n"
-      : header + "\\n";
+      ? COMPOSER_OVERFLOW_INSTRUCTION + "\n\n" + header + "\n"
+      : header + "\n";
     const part = prefix + payload;
     if (Array.from(part).length > COMPOSER_INSERTION_MAX_CHARS) {
       throw new Error("Внутренняя ошибка: часть вывода превышает лимит 8 000 символов");

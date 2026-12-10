@@ -11,6 +11,18 @@ When the user asks for code intended to be read by ChatGPT Local Bridge (CLB), e
 
 The outer triple-backtick fence is only Markdown presentation and is not included in the text sent to CLB. Prefer a `text` fence. Inside it, use this exact block format; do not rename the markers:
 
+**Marker-line exactness (mandatory):** The two marker lines are protocol delimiters and MUST be written exactly as shown, starting at the first character of the line. Do not prepend, append, indent, quote, escape, or decorate them with any extra characters. In particular, never prefix a marker with `#` or another comment character, and never comment out either marker or the CLB block. A commented or decorated marker is invalid and may not be detected by Page Reader.
+
+Invalid examples (do not use):
+
+```text
+# CLB-CODE-BEGIN | CLB-<UUIDv4>
+CLB-CODE-BEGIN | CLB-<UUIDv4> # marker
+> CLB-CODE-BEGIN | CLB-<UUIDv4>
+```
+
+The same exactness rule applies to the END marker. The marker lines are not Bash commands and must not be made into Bash comments.
+
 ```text
 CLB-CODE-BEGIN | CLB-<UUIDv4>
 <shell commands only>

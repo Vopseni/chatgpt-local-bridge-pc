@@ -27,7 +27,10 @@ CLB-CODE-END | CLB-<same UUIDv4>
 
 Requirements:
 
-- Each marker occupies its own line.
+- Each marker occupies its own line and MUST appear exactly as shown, starting at the first character of the line.
+- Do not prepend, append, indent, quote, escape, or decorate marker lines with any extra characters.
+- In particular, marker lines MUST NOT be prefixed with `#` or any other comment character and MUST NOT be commented out. They are protocol delimiters, not Bash comments; decorated or commented markers are invalid and may not be detected by Page Reader.
+- Invalid examples include `# CLB-CODE-BEGIN | CLB-...`, `> CLB-CODE-BEGIN | CLB-...`, and `CLB-CODE-BEGIN | CLB-... # comment`.
 - The identifier is identical in BEGIN and END.
 - The block body is the text between the marker lines.
 - No explanatory prose is placed inside the block unless it is intentionally part of the body.

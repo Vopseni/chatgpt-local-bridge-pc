@@ -200,6 +200,178 @@ async function insertResultIntoChatGPTComposer(tabId, resultBlock) {
   }
   return outcome;
 }
+function inspectChatGPTComposerInPage() {
+  const selectors = [
+    "#prompt-textarea",
+    '[data-testid="prompt-textarea"]',
+    '[contenteditable="true"][role="textbox"]',
+    "textarea"
+  ];
+  let composer = null;
+  for (const selector of selectors) {
+    composer = Array.from(document.querySelectorAll(selector)).find((element) => {
+      const style = window.getComputedStyle(element);
+      return style.display !== "none" && style.visibility !== "hidden" &&
+        element.getClientRects().length > 0 && !element.disabled && !element.readOnly;
+    });
+    if (composer) break;
+  }
+  if (!composer) return { found: false, hasText: false, textLength: 0 };
+  const editable = composer.isContentEditable || composer.getAttribute("contenteditable") === "true";
+  const text = editable ? (composer.innerText || composer.textContent || "") : String(composer.value || "");
+  return { found: true, hasText: Boolean(text.trim()), textLength: text.length };
+}
+
+function clickChatGPTSendButtonInPage(expectedResultText) {
+  const selectors = [
+    'button[data-testid="send-button"]',
+    'button[aria-label="Send prompt"]',
+    'button[aria-label="Отправить"]'
+  ];
+  let sendButton = null;
+  for (const selector of selectors) {
+    sendButton = Array.from(document.querySelectorAll(selector)).find((element) =>
+      element.getClientRects().length > 0 && !element.disabled
+    );
+    if (sendButton) break;
+  }
+  if (!sendButton) return { sent: false, reason: "Активная кнопка Send не найдена" };
+
+  const composer = inspectChatGPTComposerInPage();
+  if (!composer.found) return { sent: false, reason: "Поле ввода ChatGPT не найдено" };
+  const inputs = [
+    "#prompt-textarea",
+    '[data-testid="prompt-textarea"]',
+    '[contenteditable="true"][role="textbox"]',
+    "textarea"
+  ];
+  let field = null;
+  for (const selector of inputs) {
+    field = Array.from(document.querySelectorAll(selector)).find((element) =>
+      element.getClientRects().length > 0 && !element.disabled && !element.readOnly
+    );
+    if (field) break;
+  }
+  const text = field && (field.isContentEditable || field.getAttribute("contenteditable") === "true")
+    ? (field.innerText || field.textContent || "")
+    : String(field?.value || "");
+  if (!text.includes(expectedResultText)) {
+    return { sent: false, reason: "CLB-RESULT не найден в composer непосредственно перед отправкой" };
+  }
+  sendButton.click();
+  return { sent: true };
+}
+
+async function inspectComposer(tabId) {
+  const injected = await chrome.scripting.executeScript({
+    target: { tabId },
+    func: inspectChatGPTComposerInPage
+  });
+  const outcome = injected?.[0]?.result;
+  if (!outcome?.found) throw new Error("Поле ввода сообщения ChatGPT не найдено");
+  return outcome;
+}
+
+async function clickSend(tabId, resultText) {
+  const injected = await chrome.scripting.executeScript({
+    target: { tabId },
+    func: clickChatGPTSendButtonInPage,
+    args: [resultText]
+  });
+  const outcome = injected?.[0]?.result;
+  if (!outcome?.sent) throw new Error(outcome?.reason || "Не удалось подтвердить отправку");
+  return outcome;
+}
+
+function askForConfirmation(message) {
+  if (pendingConfirmationResolver) pendingConfirmationResolver(false);
+  confirmationMessageElement.textContent = message;
+  confirmationPanelElement.hidden = false;
+  return new Promise((resolve) => {
+    pendingConfirmationResolver = resolve;
+  });
+}
+
+function resolveConfirmation(approved) {
+  if (!pendingConfirmationResolver) return;
+  const resolve = pendingConfirmationResolver;
+  pendingConfirmationResolver = null;
+  confirmationPanelElement.hidden = true;
+  resolve(approved);
+}
+
+async function getAutoSentBlockIds() {
+  const stored = await chrome.storage.session.get(AUTO_SENT_BLOCKS_KEY);
+  return new Set(Array.isArray(stored[AUTO_SENT_BLOCKS_KEY]) ? stored[AUTO_SENT_BLOCKS_KEY] : []);
+}
+
+async function rememberAutoSentBlockIds(blockIds) {
+  const sent = await getAutoSentBlockIds();
+  blockIds.forEach((id) => sent.add(id));
+  await chrome.storage.session.set({ [AUTO_SENT_BLOCKS_KEY]: Array.from(sent).slice(-500) });
+}
+
+async function insertAndMaybeSendResult(resultText, autoSend, blockIds) {
+  const tooLarge = Array.from(resultText).length > COMPOSER_INSERTION_MAX_CHARS;
+  if (tooLarge) {
+    resultParts = prepareResultParts(resultText);
+    updateCopyButton();
+  }
+
+  const sourceCheck = await ensureSourceTabActive();
+  const composerText = tooLarge ? COMPOSER_OVERFLOW_INSTRUCTION : resultText;
+
+  if (autoSend && !tooLarge) {
+    const sentIds = await getAutoSentBlockIds();
+    if (blockIds.some((id) => sentIds.has(id))) {
+      statusElement.textContent = "Автоотправка остановлена: один из блоков уже отправлялся в этом сеансе. Результат оставлен в Side Panel.";
+      return;
+    }
+
+    if (sourceCheck.activityChanged) {
+      const approved = await askForConfirmation(
+        "В этом же разговоре за время выполнения появилась новая активность. Вы действительно хотите отправить ещё и результат выполнения?"
+      );
+      if (!approved) {
+        statusElement.textContent = "Отправка отменена. Результат оставлен в Side Panel.";
+        return;
+      }
+    }
+
+    const composer = await inspectComposer(sourceCheck.tabId);
+    if (composer.hasText) {
+      const approved = await askForConfirmation(
+        "Вы действительно хотите отправить еще и ваш текст? При подтверждении результат будет добавлен после него."
+      );
+      if (!approved) {
+        statusElement.textContent = "Отправка отменена. Ваш текст не изменён; результат оставлен в Side Panel.";
+        return;
+      }
+    }
+  }
+
+  const finalCheck = await ensureSourceTabActive();
+  const insertion = await insertResultIntoChatGPTComposer(finalCheck.tabId, composerText);
+  if (!autoSend || tooLarge) {
+    statusElement.textContent = tooLarge
+      ? "Результат превышает 8 000 символов. Вставлена инструкция; полный вывод доступен в Side Panel для копирования частями. Автоотправка больших результатов отключена."
+      : "CLB-RESULT вставлен в исходный разговор, но не отправлен.";
+    return;
+  }
+
+  // Re-check conversation identity immediately before the irreversible action.
+  const sendCheck = await ensureSourceTabActive();
+  const sentIds = await getAutoSentBlockIds();
+  if (blockIds.some((id) => sentIds.has(id))) {
+    statusElement.textContent = "Отправка остановлена защитой от повторной отправки.";
+    return;
+  }
+  // Persist the guard before clicking Send: if the UI action succeeds but its
+  // response is lost, the same block cannot be auto-sent again this session.
+  await rememberAutoSentBlockIds(blockIds);
+  await clickSend(sendCheck.tabId, resultText);
+  statusElement.textContent = "CLB-RESULT отправлен в исходный разговор.";
+}
 
 const RESPONSE_STATUSES = new Set(["COMPLETED", "WAITING_APPROVAL", "REJECTED", "FAILED"]);
 const RESPONSE_DECISIONS = new Set(["AUTO_ALLOW", "REQUIRE_APPROVAL", "DENY"]);
@@ -207,6 +379,12 @@ const RESPONSE_DECISIONS = new Set(["AUTO_ALLOW", "REQUIRE_APPROVAL", "DENY"]);
 const pingButton = document.getElementById("ping");
 const systemStatusButton = document.getElementById("system-status");
 const pageReaderButton = document.getElementById("page-reader");
+const readExecuteButton = document.getElementById("read-execute");
+const readExecuteSendButton = document.getElementById("read-execute-send");
+const confirmationPanelElement = document.getElementById("confirmation-panel");
+const confirmationMessageElement = document.getElementById("confirmation-message");
+const confirmationYesButton = document.getElementById("confirmation-yes");
+const confirmationNoButton = document.getElementById("confirmation-no");
 const statusElement = document.getElementById("status");
 const connectionStatusElement = document.getElementById("connection-status");
 const resultElement = document.getElementById("result");
@@ -216,9 +394,13 @@ const partsProgressElement = document.getElementById("parts-progress");
 let resultParts = [];
 let nextResultPartIndex = 0;
 let sourceTabContext = null;
+let lastReadStatuses = [];
+let workflowInProgress = false;
+let pendingConfirmationResolver = null;
+const AUTO_SENT_BLOCKS_KEY = "clbpc_auto_sent_block_ids";
 const blocksPanelElement = document.getElementById("blocks-panel");
 const blocksListElement = document.getElementById("blocks-list");
-const actionButtons = [pingButton, systemStatusButton, pageReaderButton];
+const actionButtons = [pingButton, systemStatusButton, pageReaderButton, readExecuteButton, readExecuteSendButton];
 
 function updateCopyButton() {
   copyResultButton.disabled = !resultElement.textContent.trim();

@@ -11,7 +11,8 @@
     "tabs",
     "scripting",
     "sidePanel",
-    "storage"
+    "storage",
+    "windows"
   ],
   "host_permissions": [
     "https://chatgpt.com/*",

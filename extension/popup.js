@@ -356,27 +356,52 @@ function inspectTransferStateInPage(expectedConversationKey, partMarker, acknowl
       (form || element).remove();
     });
   }
-  const conversationText = mainClone?.innerText || mainClone?.textContent || "";
+
+  const conversationText = mainClone?.textContent || "";
+  const visibleText = mainClone?.innerText || conversationText;
+  const activityNodes = Array.from(document.querySelectorAll(
+    '[data-testid^="conversation-turn-"], [data-message-id]'
+  ));
+  const activity = activityNodes.map((element) => [
+    element.getAttribute("data-testid") || "",
+    element.getAttribute("data-message-id") || "",
+    element.getAttribute("data-turn") || "",
+    element.getAttribute("data-message-author-role") || "",
+    (element.innerText || element.textContent || "").length
+  ]);
   let conversationHash = 2166136261;
   for (let index = 0; index < conversationText.length; index += 1) {
     conversationHash ^= conversationText.charCodeAt(index);
     conversationHash = Math.imul(conversationHash, 16777619);
   }
+  const activityFingerprint = JSON.stringify({
+    nodes: activity,
+    conversationTextLength: conversationText.length,
+    conversationTextHash: (conversationHash >>> 0).toString(16)
+  });
 
-  const normalizedText = conversationText.replace(/\s+/gu, " ").trim().toLocaleLowerCase();
-  const normalizedMarker = String(partMarker || "").replace(/\s+/gu, " ").trim().toLocaleLowerCase();
-  const normalizedAcknowledgement = String(acknowledgementText || "")
+  const normalize = (value) => String(value || "")
     .replace(/\s+/gu, " ").trim().toLocaleLowerCase();
-  const markerIndex = normalizedMarker ? normalizedText.lastIndexOf(normalizedMarker) : -1;
-  const acknowledgementIndex = normalizedAcknowledgement
-    ? normalizedText.lastIndexOf(normalizedAcknowledgement)
-    : -1;
-  const textAfterAcknowledgement = acknowledgementIndex >= 0
-    ? normalizedText.slice(acknowledgementIndex + normalizedAcknowledgement.length).trim()
-    : "";
-  const acknowledgementAfterPart = markerIndex >= 0 &&
-    acknowledgementIndex > markerIndex &&
-    (textAfterAcknowledgement === "" || /^[.!…]+$/u.test(textAfterAcknowledgement));
+  const marker = normalize(partMarker);
+  const acknowledgement = normalize(acknowledgementText);
+  let acknowledgementAfterPart = false;
+  if (mainClone && marker && acknowledgement) {
+    const candidates = Array.from(mainClone.querySelectorAll("p, div, span, pre, code"));
+    const markerNodes = candidates.filter((element) =>
+      normalize(element.innerText || element.textContent).includes(marker)
+    );
+    markerNodes.sort((left, right) =>
+      (left.innerText || left.textContent || "").length -
+      (right.innerText || right.textContent || "").length
+    );
+    const markerNode = markerNodes[0];
+    if (markerNode) {
+      acknowledgementAfterPart = candidates.some((element) =>
+        normalize(element.innerText || element.textContent) === acknowledgement &&
+        Boolean(markerNode.compareDocumentPosition(element) & 4)
+      );
+    }
+  }
 
   const stopSelectors = [
     'button[data-testid="stop-button"]',
@@ -393,9 +418,10 @@ function inspectTransferStateInPage(expectedConversationKey, partMarker, acknowl
   return {
     valid: true,
     conversationKey,
-    activityFingerprint: conversationText.length + ":" + (conversationHash >>> 0).toString(16),
+    activityFingerprint,
     acknowledgementAfterPart,
-    generating
+    generating,
+    visibleTextLength: visibleText.length
   };
 }
 

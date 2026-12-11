@@ -267,7 +267,7 @@ function inspectChatGPTComposerInPage(expectedConversationKey) {
   };
 }
 
-function clickChatGPTSendButtonInPage(expectedResultText, expectedConversationKey) {
+function clickChatGPTSendButtonInPage(expectedResultId, expectedConversationKey) {
   const conversationMatch = location.pathname.match(/\/c\/([^/]+)/);
   const currentConversationKey = conversationMatch
     ? "conversation:" + decodeURIComponent(conversationMatch[1])
@@ -305,8 +305,11 @@ function clickChatGPTSendButtonInPage(expectedResultText, expectedConversationKe
   const text = field && (field.isContentEditable || field.getAttribute("contenteditable") === "true")
     ? (field.innerText || field.textContent || "")
     : String(field?.value || "");
-  if (!text.includes(expectedResultText)) {
-    return { sent: false, reason: "CLB-RESULT не найден в composer непосредственно перед отправкой" };
+  // ChatGPT's contenteditable composer may normalize line breaks and whitespace.
+  // Verify the unique UUID from the CLB-RESULT header instead of comparing the
+  // entire multi-line payload byte-for-byte.
+  if (!expectedResultId || !text.includes(expectedResultId)) {
+    return { sent: false, reason: "ID текущего CLB-RESULT не найден в composer непосредственно перед отправкой" };
   }
   sendButton.click();
   return { sent: true };
@@ -324,10 +327,13 @@ async function inspectComposer(tabId, conversationKey) {
 }
 
 async function clickSend(tabId, resultText, conversationKey) {
+  const markerMatch = resultText.match(/^CLB-RESULT-BEGIN\\s*\\|\\s*(CLB-[0-9a-f-]{36})/m);
+  if (!markerMatch) throw new Error("Не удалось определить ID CLB-RESULT для безопасной проверки отправки");
+  const expectedResultId = markerMatch[1];
   const injected = await chrome.scripting.executeScript({
     target: { tabId },
     func: clickChatGPTSendButtonInPage,
-    args: [resultText, conversationKey]
+    args: [expectedResultId, conversationKey]
   });
   const outcome = injected?.[0]?.result;
   if (!outcome?.sent) throw new Error(outcome?.reason || "Не удалось подтвердить отправку");

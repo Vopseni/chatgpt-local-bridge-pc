@@ -463,11 +463,8 @@ async function waitForNextPartAcknowledgement(tabId, baselineState, part) {
 }
 
 async function sendOversizedResultInParts(parts, blockIds, approvedActivityFingerprint, composerSnapshot) {
-  if (!(await ClbAutoSendGuard.claim(blockIds))) {
-    throw new Error("Автоматическая передача остановлена защитой от повторной отправки.");
-  }
-
   let sentParts = 0;
+  let idsClaimed = false;
   try {
     for (const part of parts) {
       const source = await ensureSourceTabActive();
@@ -485,6 +482,12 @@ async function sendOversizedResultInParts(parts, blockIds, approvedActivityFinge
       }
 
       const baselineState = await inspectTransferState(source.tabId, part.marker);
+      if (!idsClaimed) {
+        if (!(await ClbAutoSendGuard.claim(blockIds))) {
+          throw new Error("Автоматическая передача остановлена защитой от повторной отправки.");
+        }
+        idsClaimed = true;
+      }
       await insertResultIntoChatGPTComposer(source.tabId, part.text);
       await clickSendWithMarker(source.tabId, part.marker, sourceTabContext.conversationKey);
       sentParts += 1;

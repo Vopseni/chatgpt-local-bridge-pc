@@ -329,7 +329,7 @@ async function getAutoSentBlockIds() {
 async function rememberAutoSentBlockIds(blockIds) {
   const sent = await getAutoSentBlockIds();
   blockIds.forEach((id) => sent.add(id));
-  await chrome.storage.session.set({ [AUTO_SENT_BLOCKS_KEY]: Array.from(sent).slice(-500) });
+  await chrome.storage.session.set({ [AUTO_SENT_BLOCKS_KEY]: Array.from(sent) });
 }
 
 async function insertAndMaybeSendResult(resultText, autoSend, blockIds) {

@@ -191,3 +191,31 @@ button.execute-action {
 .parts-progress {
   margin: 8px 10px 12px;
 }
+
+
+button.combined-action {
+  min-height: 46px;
+  background: #188038;
+}
+
+button.send-action {
+  background: #174ea6;
+}
+
+button.secondary-action {
+  color: #202124;
+  background: #e8eaed;
+}
+
+.confirmation-panel {
+  margin: 12px 0;
+  padding: 12px;
+  border: 1px solid #d93025;
+  border-radius: 8px;
+  background: #fce8e6;
+}
+
+.confirmation-panel p {
+  margin: 0 0 10px;
+  font-weight: 650;
+}

@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "ChatGPT Local Bridge PC",
-  "version": "0.3.1",
-  "description": "Explicit local diagnostics and marked-block reading on ChatGPT pages.",
+  "version": "0.3.2",
+  "description": "Local diagnostics, marked-block execution, and guarded result delivery.",
   "minimum_chrome_version": "114",
   "permissions": [
     "nativeMessaging",

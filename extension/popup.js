@@ -386,20 +386,47 @@ function inspectTransferStateInPage(expectedConversationKey, partMarker, acknowl
   const acknowledgement = normalize(acknowledgementText);
   let acknowledgementAfterPart = false;
   if (mainClone && marker && acknowledgement) {
-    const candidates = Array.from(mainClone.querySelectorAll("p, div, span, pre, code"));
-    const markerNodes = candidates.filter((element) =>
+    // Anchor the hand-off to the actual user message containing this part,
+    // then look only at subsequent assistant messages. This avoids relying on
+    // arbitrary nested div/span ordering in ChatGPT's changing DOM.
+    const userMessages = Array.from(mainClone.querySelectorAll(
+      '[data-message-author-role="user"]'
+    ));
+    const markerMessages = userMessages.filter((element) =>
       normalize(element.innerText || element.textContent).includes(marker)
     );
-    markerNodes.sort((left, right) =>
-      (left.innerText || left.textContent || "").length -
-      (right.innerText || right.textContent || "").length
-    );
-    const markerNode = markerNodes[0];
-    if (markerNode) {
-      acknowledgementAfterPart = candidates.some((element) =>
-        normalize(element.innerText || element.textContent) === acknowledgement &&
-        Boolean(markerNode.compareDocumentPosition(element) & 4)
+    const markerMessage = markerMessages[markerMessages.length - 1];
+
+    if (markerMessage) {
+      const assistantMessages = Array.from(mainClone.querySelectorAll(
+        '[data-message-author-role="assistant"]'
+      ));
+      acknowledgementAfterPart = assistantMessages.some((message) => {
+        if (!(markerMessage.compareDocumentPosition(message) & 4)) return false;
+        const messageText = normalize(message.innerText || message.textContent);
+        if (messageText === acknowledgement) return true;
+        return Array.from(message.querySelectorAll("p, div, span"))
+          .some((element) =>
+            normalize(element.innerText || element.textContent) === acknowledgement
+          );
+      });
+    } else {
+      // Compatibility fallback for DOM variants without message-role attributes.
+      const candidates = Array.from(mainClone.querySelectorAll("p, div, span, pre, code"));
+      const markerNodes = candidates.filter((element) =>
+        normalize(element.innerText || element.textContent).includes(marker)
       );
+      markerNodes.sort((left, right) =>
+        (left.innerText || left.textContent || "").length -
+        (right.innerText || right.textContent || "").length
+      );
+      const markerNode = markerNodes[0];
+      if (markerNode) {
+        acknowledgementAfterPart = candidates.some((element) =>
+          normalize(element.innerText || element.textContent) === acknowledgement &&
+          Boolean(markerNode.compareDocumentPosition(element) & 4)
+        );
+      }
     }
   }
 
@@ -450,8 +477,7 @@ async function waitForNextPartAcknowledgement(tabId, baselineState, part) {
   const deadline = Date.now() + 180_000;
   while (Date.now() < deadline) {
     const state = await inspectTransferState(tabId, part.marker);
-    if (state.activityFingerprint !== baselineState.activityFingerprint &&
-        state.acknowledgementAfterPart && !state.generating) {
+    if (state.acknowledgementAfterPart && !state.generating) {
       return state;
     }
     await new Promise((resolve) => setTimeout(resolve, 1_000));

@@ -23,7 +23,7 @@ Provide a usable workflow between ChatGPT and the local WSL executor through the
 - The extension returns focus to the source tab/window before composer insertion and checks the same conversation again immediately before Send.
 - If new activity appeared in the same conversation since Page Reader, the user must confirm before proceeding. Existing composer text triggers a separate Yes/No confirmation; No leaves the draft unchanged.
 - Auto-send requires every execution to return `COMPLETED` / `AUTO_ALLOW`, no outer error, no timeout, and an integer exit code. Nonzero exit codes remain eligible for sending; timeout and technical failures are not.
-- Results over 8,000 Unicode code points are never auto-sent; the established overflow-instruction and sequential copy-parts workflow remains in place.
+- Results over 8,000 Unicode code points are automatically split and sent sequentially only by the explicit guarded auto-send action. Each next part waits for the exact assistant acknowledgement; non-sending and technical-failure paths retain manual copy-parts.
 - A persistent `chrome.storage.local` guard prevents automatic re-sending of a block ID across Side Panel reloads and full Chrome restarts. IDs are stored locally on the user's device.
 - `EXECUTE_CODE_BLOCK` retrieves the stored source, checks it against the registered block, and invokes the Bash executor.
 - Executor response includes stdout, stderr, exit code, timeout state, truncation flags, and duration. Each stream is capped independently at 64 KiB (65,536 bytes).
@@ -107,3 +107,15 @@ The extension has no persistent content script or background page observer. Page
 - [AI Assistant Instructions](ai-assistant-instructions.md) — portable instructions for assistants.
 - [Page Reader](page-reader.md) — extraction and execution behavior.
 - [Native Messaging](native-messaging.md) — Windows-to-WSL transport.
+
+
+### 5. Automatic sequential delivery for oversized results (implemented; live verification pending)
+
+- Added a dedicated result-transfer module that splits the exact CLB-RESULT payload into 7,000-code-point fragments and keeps every complete message below 8,000 Unicode code points.
+- The first message carries the transfer protocol and part 1. It instructs ChatGPT to wait and respond exactly **«Жду следующую часть»** after every non-final part.
+- The extension sends only one part at a time. It checks that the acknowledgement appears after the corresponding part in the original conversation and that response generation has stopped before sending the next part.
+- The existing source-tab/conversation safeguards remain active. New conversation activity or a non-empty composer during transfer stops the sequence. Duplicate block IDs are persistently claimed before part 1.
+- If acknowledgement is not detected within 180 seconds or any safety check fails, the extension stops; unsent fragments remain available through the existing manual copy control.
+- The non-sending workflow and timeout/technical-failure fallback remain unchanged.
+- Node regression tests cover exact payload reconstruction, Unicode-safe boundaries, the 8,000-code-point message cap, and acknowledgement matching.
+- This is implemented on a feature branch and must pass CI and live Chrome testing before it is treated as verified.

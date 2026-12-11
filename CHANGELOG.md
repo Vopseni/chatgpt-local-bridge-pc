@@ -17,6 +17,9 @@
 
 ## Unreleased
 
+- Added automatic sequential delivery for oversized CLB-RESULT messages in the guarded **Прочитать, выполнить и отправить** workflow. Results are split into Unicode-safe fragments; CLB sends the first part, waits for the exact **«Жду следующую часть»** acknowledgement after each non-final part, and then sends the next. The transfer stops on timeout, changed conversation, unexpected draft text, or missing acknowledgement; unsent parts remain available for manual copying.
+- Added Node regression tests for exact payload reconstruction, per-message 8,000-code-point limits, and acknowledgement matching. Live Chrome verification is still pending.
+
 - Added two explicit combined Side Panel workflows while retaining the original Page Reader and per-block Execute controls: **Прочитать и выполнить** and **Прочитать, выполнить и отправить**.
 - Bound Page Reader execution to the original tab and explicit ChatGPT conversation ID. Switching tabs/windows during execution is supported; a closed source tab, unknown conversation ID, or changed conversation stops insertion/sending.
 - Added metadata-only conversation activity detection. New activity in the same conversation triggers a Yes/No confirmation before the send workflow continues. Existing composer text triggers a separate confirmation; Yes appends the result and sends the combined text, while No leaves the draft unchanged.

@@ -142,7 +142,22 @@ function readConversationSnapshotInPage() {
     element.getAttribute("data-message-author-role") || "",
     (element.innerText || element.textContent || "").length
   ]);
-  return { conversationKey, activityFingerprint: JSON.stringify(activity) };
+  const mainClone = document.querySelector("main")?.cloneNode(true);
+  if (mainClone) {
+    mainClone.querySelectorAll(
+      '#prompt-textarea, [data-testid="prompt-textarea"], [contenteditable="true"][role="textbox"], textarea'
+    ).forEach((element) => {
+      const form = element.closest("form");
+      (form || element).remove();
+    });
+  }
+  return {
+    conversationKey,
+    activityFingerprint: JSON.stringify({
+      nodes: activity,
+      conversationTextLength: (mainClone?.textContent || "").length
+    })
+  };
 }
 
 async function ensureSourceTabActive() {
@@ -774,13 +789,26 @@ function extractMarkedBlocksFromPage() {
   const activityNodes = Array.from(document.querySelectorAll(
     '[data-testid^="conversation-turn-"], [data-message-id]'
   ));
-  const activityFingerprint = JSON.stringify(activityNodes.map((element) => [
+  const activity = activityNodes.map((element) => [
     element.getAttribute("data-testid") || "",
     element.getAttribute("data-message-id") || "",
     element.getAttribute("data-turn") || "",
     element.getAttribute("data-message-author-role") || "",
     (element.innerText || element.textContent || "").length
-  ]));
+  ]);
+  const mainClone = document.querySelector("main")?.cloneNode(true);
+  if (mainClone) {
+    mainClone.querySelectorAll(
+      '#prompt-textarea, [data-testid="prompt-textarea"], [contenteditable="true"][role="textbox"], textarea'
+    ).forEach((element) => {
+      const form = element.closest("form");
+      (form || element).remove();
+    });
+  }
+  const activityFingerprint = JSON.stringify({
+    nodes: activity,
+    conversationTextLength: (mainClone?.textContent || "").length
+  });
   const domChains = ancestorPaths.map((path) => path.map((element) => {
     const description = describeElement(element);
     description.childElementCount = element.childElementCount;

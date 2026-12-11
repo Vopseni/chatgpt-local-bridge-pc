@@ -267,7 +267,7 @@ function inspectChatGPTComposerInPage(expectedConversationKey) {
   };
 }
 
-function clickChatGPTSendButtonInPage(expectedResultId, expectedConversationKey) {
+function clickChatGPTSendButtonInPage(expectedComposerMarker, expectedConversationKey) {
   const conversationMatch = location.pathname.match(/\/c\/([^/]+)/);
   const currentConversationKey = conversationMatch
     ? "conversation:" + decodeURIComponent(conversationMatch[1])
@@ -305,11 +305,8 @@ function clickChatGPTSendButtonInPage(expectedResultId, expectedConversationKey)
   const text = field && (field.isContentEditable || field.getAttribute("contenteditable") === "true")
     ? (field.innerText || field.textContent || "")
     : String(field?.value || "");
-  // ChatGPT's contenteditable composer may normalize line breaks and whitespace.
-  // Verify the unique UUID from the CLB-RESULT header instead of comparing the
-  // entire multi-line payload byte-for-byte.
-  if (!expectedResultId || !text.includes(expectedResultId)) {
-    return { sent: false, reason: "ID текущего CLB-RESULT не найден в composer непосредственно перед отправкой" };
+  if (!expectedComposerMarker || !text.includes(expectedComposerMarker)) {
+    return { sent: false, reason: "Маркер текущего сообщения не найден в composer непосредственно перед отправкой" };
   }
   sendButton.click();
   return { sent: true };
@@ -329,15 +326,168 @@ async function inspectComposer(tabId, conversationKey) {
 async function clickSend(tabId, resultText, conversationKey) {
   const markerMatch = resultText.match(/^CLB-RESULT-BEGIN\s*\|\s*(CLB-[0-9a-f-]{36})/m);
   if (!markerMatch) throw new Error("Не удалось определить ID CLB-RESULT для безопасной проверки отправки");
-  const expectedResultId = markerMatch[1];
+  return clickSendWithMarker(tabId, markerMatch[1], conversationKey);
+}
+
+async function clickSendWithMarker(tabId, expectedComposerMarker, conversationKey) {
   const injected = await chrome.scripting.executeScript({
     target: { tabId },
     func: clickChatGPTSendButtonInPage,
-    args: [expectedResultId, conversationKey]
+    args: [expectedComposerMarker, conversationKey]
   });
   const outcome = injected?.[0]?.result;
   if (!outcome?.sent) throw new Error(outcome?.reason || "Не удалось подтвердить отправку");
   return outcome;
+}
+
+function inspectTransferStateInPage(expectedConversationKey) {
+  const match = location.pathname.match(/\/c\/([^/]+)/);
+  const conversationKey = match ? "conversation:" + decodeURIComponent(match[1]) : null;
+  if (!expectedConversationKey || conversationKey !== expectedConversationKey) {
+    return { valid: false, reason: "Исходный разговор изменился во время передачи частей" };
+  }
+
+  const mainClone = document.querySelector("main")?.cloneNode(true);
+  if (mainClone) {
+    mainClone.querySelectorAll(
+      '#prompt-textarea, [data-testid="prompt-textarea"], [contenteditable="true"][role="textbox"], textarea'
+    ).forEach((element) => {
+      const form = element.closest("form");
+      (form || element).remove();
+    });
+  }
+  const conversationText = mainClone?.innerText || mainClone?.textContent || "";
+  let conversationHash = 2166136261;
+  for (let index = 0; index < conversationText.length; index += 1) {
+    conversationHash ^= conversationText.charCodeAt(index);
+    conversationHash = Math.imul(conversationHash, 16777619);
+  }
+
+  const assistantNodes = Array.from(document.querySelectorAll(
+    '[data-message-author-role="assistant"], [data-turn="assistant"]'
+  ));
+  const turnNodes = Array.from(document.querySelectorAll('[data-testid^="conversation-turn-"]'));
+  const latestNode = assistantNodes.length
+    ? assistantNodes[assistantNodes.length - 1]
+    : (turnNodes.length ? turnNodes[turnNodes.length - 1] : null);
+  const paragraphs = latestNode ? Array.from(latestNode.querySelectorAll("p")) : [];
+  const latestAssistantText = paragraphs.length
+    ? (paragraphs[paragraphs.length - 1].innerText || paragraphs[paragraphs.length - 1].textContent || "")
+    : (latestNode?.innerText || latestNode?.textContent || "");
+
+  let assistantHash = 2166136261;
+  for (let index = 0; index < latestAssistantText.length; index += 1) {
+    assistantHash ^= latestAssistantText.charCodeAt(index);
+    assistantHash = Math.imul(assistantHash, 16777619);
+  }
+
+  const stopSelectors = [
+    'button[data-testid="stop-button"]',
+    'button[aria-label*="Stop generating" i]',
+    'button[aria-label*="Stop response" i]',
+    'button[aria-label*="Остановить" i]'
+  ];
+  const generating = stopSelectors.some((selector) =>
+    Array.from(document.querySelectorAll(selector)).some((element) =>
+      element.getClientRects().length > 0 && !element.disabled
+    )
+  );
+
+  return {
+    valid: true,
+    conversationKey,
+    activityFingerprint: conversationText.length + ":" + (conversationHash >>> 0).toString(16),
+    assistantFingerprint: latestAssistantText.length + ":" + (assistantHash >>> 0).toString(16),
+    latestAssistantText: latestAssistantText.slice(-1_000),
+    generating
+  };
+}
+
+async function inspectTransferState(tabId) {
+  const tab = await chrome.tabs.get(tabId);
+  if (!tab?.url || getConversationKeyFromUrl(tab.url) !== sourceTabContext?.conversationKey) {
+    throw new Error("Исходная вкладка или разговор изменились во время передачи частей");
+  }
+  const injected = await chrome.scripting.executeScript({
+    target: { tabId },
+    func: inspectTransferStateInPage,
+    args: [sourceTabContext.conversationKey]
+  });
+  const state = injected?.[0]?.result;
+  if (!state?.valid) {
+    throw new Error(state?.reason || "Не удалось проверить состояние передачи в исходном разговоре");
+  }
+  return state;
+}
+
+async function waitForNextPartAcknowledgement(tabId, baselineState, partNumber, totalParts) {
+  const deadline = Date.now() + 180_000;
+  while (Date.now() < deadline) {
+    const state = await inspectTransferState(tabId);
+    const acknowledged = ClbResultTransfer.isNextPartAcknowledgement(state.latestAssistantText);
+    if (state.activityFingerprint !== baselineState.activityFingerprint &&
+        state.assistantFingerprint !== baselineState.assistantFingerprint &&
+        acknowledged && !state.generating) {
+      return state;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+  }
+  throw new Error(
+    "Не получено точное подтверждение «Жду следующую часть» после части " +
+    partNumber + "/" + totalParts + ". Следующие части не отправлены."
+  );
+}
+
+async function sendOversizedResultInParts(parts, blockIds, approvedActivityFingerprint, composerSnapshot) {
+  if (!(await ClbAutoSendGuard.claim(blockIds))) {
+    throw new Error("Автоматическая передача остановлена защитой от повторной отправки.");
+  }
+
+  let sentParts = 0;
+  try {
+    for (const part of parts) {
+      const source = await ensureSourceTabActive();
+      if (source.activityFingerprint !== approvedActivityFingerprint) {
+        throw new Error("В исходном разговоре появилась новая активность. Передача остановлена.");
+      }
+
+      const currentComposer = await inspectComposer(source.tabId, sourceTabContext.conversationKey);
+      if (sentParts === 0) {
+        if (composerSnapshot && currentComposer.textFingerprint !== composerSnapshot.textFingerprint) {
+          throw new Error("Поле ввода изменилось после подтверждения. Передача остановлена без отправки этой части.");
+        }
+      } else if (currentComposer.hasText) {
+        throw new Error("В поле ввода появился новый текст. Следующая часть не добавлена и не отправлена.");
+      }
+
+      const baselineState = await inspectTransferState(source.tabId);
+      await insertResultIntoChatGPTComposer(source.tabId, part.text);
+      await clickSendWithMarker(source.tabId, part.marker, sourceTabContext.conversationKey);
+      sentParts += 1;
+      nextResultPartIndex = sentParts;
+      updateCopyButton();
+
+      if (part.index < part.total) {
+        statusElement.textContent = "Отправлена часть " + part.index + "/" + part.total +
+          ". Ожидаю от ChatGPT подтверждение «Жду следующую часть»…";
+        const acknowledgement = await waitForNextPartAcknowledgement(
+          source.tabId, baselineState, part.index, part.total
+        );
+        approvedActivityFingerprint = acknowledgement.activityFingerprint;
+      }
+    }
+
+    statusElement.textContent = "Все " + parts.length +
+      " частей автоматически отправлены в исходный разговор. ChatGPT получил полный вывод и может начинать анализ.";
+  } catch (error) {
+    nextResultPartIndex = sentParts;
+    updateCopyButton();
+    throw new Error(
+      "Автоматическая передача остановлена после " + sentParts + "/" + parts.length +
+      " частей: " + String(error?.message || error) +
+      (sentParts < parts.length ? ". Оставшиеся части доступны в Side Panel для ручной передачи." : "")
+    );
+  }
 }
 
 function askForConfirmation(message) {
@@ -361,6 +511,7 @@ async function insertAndMaybeSendResult(resultText, autoSend, blockIds) {
   const tooLarge = Array.from(resultText).length > COMPOSER_INSERTION_MAX_CHARS;
   if (tooLarge) {
     resultParts = prepareResultParts(resultText);
+    nextResultPartIndex = 0;
     updateCopyButton();
   }
 
@@ -369,9 +520,9 @@ async function insertAndMaybeSendResult(resultText, autoSend, blockIds) {
   const composerText = tooLarge ? COMPOSER_OVERFLOW_INSTRUCTION : resultText;
 
   let composerSnapshot = null;
-  if (autoSend && !tooLarge) {
+  if (autoSend) {
     if (await ClbAutoSendGuard.hasAny(blockIds)) {
-      statusElement.textContent = "Автоотправка остановлена: один из блоков уже отправлялся в этом сеансе. Результат оставлен в Side Panel.";
+      statusElement.textContent = "Автоотправка остановлена: один из блоков уже отправлялся. Результат оставлен в Side Panel.";
       return;
     }
 
@@ -389,7 +540,7 @@ async function insertAndMaybeSendResult(resultText, autoSend, blockIds) {
     composerSnapshot = await inspectComposer(sourceCheck.tabId, sourceTabContext.conversationKey);
     if (composerSnapshot.hasText) {
       const approved = await askForConfirmation(
-        "Вы действительно хотите отправить еще и ваш текст? При подтверждении результат будет добавлен после него."
+        "Вы действительно хотите отправить еще и ваш текст? При подтверждении первая часть результата будет добавлена после него."
       );
       if (!approved) {
         statusElement.textContent = "Отправка отменена. Ваш текст не изменён; результат оставлен в Side Panel.";
@@ -399,7 +550,7 @@ async function insertAndMaybeSendResult(resultText, autoSend, blockIds) {
   }
 
   const finalCheck = await ensureSourceTabActive();
-  if (autoSend && !tooLarge) {
+  if (autoSend) {
     if (finalCheck.activityFingerprint !== approvedActivityFingerprint) {
       const approved = await askForConfirmation(
         "В исходном разговоре снова появилась новая активность. Всё равно отправить результат?"
@@ -419,21 +570,27 @@ async function insertAndMaybeSendResult(resultText, autoSend, blockIds) {
         statusElement.textContent = "Отправка отменена. Поле ввода не изменено; результат оставлен в Side Panel.";
         return;
       }
+      composerSnapshot = latestComposer;
     }
   }
+
+  if (autoSend && tooLarge) {
+    const transferParts = ClbResultTransfer.prepareAutoTransferParts(resultText);
+    await sendOversizedResultInParts(
+      transferParts, blockIds, finalCheck.activityFingerprint, composerSnapshot
+    );
+    return;
+  }
+
   const insertion = await insertResultIntoChatGPTComposer(finalCheck.tabId, composerText);
-  if (!autoSend || tooLarge) {
+  if (!autoSend) {
     statusElement.textContent = tooLarge
-      ? "Результат превышает 8 000 символов. Вставлена инструкция; полный вывод доступен в Side Panel для копирования частями. Автоотправка больших результатов отключена."
+      ? "Результат превышает 8 000 символов. Вставлена инструкция; полный вывод доступен в Side Panel для копирования частями. Автоотправка не запрашивалась."
       : "CLB-RESULT вставлен в исходный разговор, но не отправлен.";
     return;
   }
 
-  // Re-check conversation identity immediately before the irreversible action.
   const sendCheck = await ensureSourceTabActive();
-  // Atomically reserve the block IDs before clicking Send. A concurrent or
-  // repeated call in this Side Panel instance is rejected; session storage
-  // preserves the reservation across Side Panel reloads.
   if (!(await ClbAutoSendGuard.claim(blockIds))) {
     statusElement.textContent = "Отправка остановлена защитой от повторной отправки.";
     return;
@@ -441,6 +598,8 @@ async function insertAndMaybeSendResult(resultText, autoSend, blockIds) {
   await clickSend(sendCheck.tabId, resultText, sourceTabContext.conversationKey);
   statusElement.textContent = "Кнопка Send нажата в исходном разговоре.";
 }
+
+const RESPONSE_STATUSES =
 
 const RESPONSE_STATUSES = new Set(["COMPLETED", "WAITING_APPROVAL", "REJECTED", "FAILED"]);
 const RESPONSE_DECISIONS = new Set(["AUTO_ALLOW", "REQUIRE_APPROVAL", "DENY"]);

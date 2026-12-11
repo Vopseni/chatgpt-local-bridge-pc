@@ -391,15 +391,6 @@ async function insertAndMaybeSendResult(resultText, autoSend, blockIds) {
 
   // Re-check conversation identity immediately before the irreversible action.
   const sendCheck = await ensureSourceTabActive();
-  if (sendCheck.activityFingerprint !== approvedActivityFingerprint) {
-    const approved = await askForConfirmation(
-      "В исходном разговоре появилась ещё одна активность после вставки результата. Отправить его сейчас?"
-    );
-    if (!approved) {
-      statusElement.textContent = "Отправка отменена. Результат оставлен в поле ввода и Side Panel; ничего не отправлено.";
-      return;
-    }
-  }
   const sentIds = await getAutoSentBlockIds();
   if (blockIds.some((id) => sentIds.has(id))) {
     statusElement.textContent = "Отправка остановлена защитой от повторной отправки.";
@@ -409,7 +400,7 @@ async function insertAndMaybeSendResult(resultText, autoSend, blockIds) {
   // response is lost, the same block cannot be auto-sent again this session.
   await rememberAutoSentBlockIds(blockIds);
   await clickSend(sendCheck.tabId, resultText);
-  statusElement.textContent = "CLB-RESULT отправлен в исходный разговор.";
+  statusElement.textContent = "Кнопка Send нажата в исходном разговоре.";
 }
 
 const RESPONSE_STATUSES = new Set(["COMPLETED", "WAITING_APPROVAL", "REJECTED", "FAILED"]);

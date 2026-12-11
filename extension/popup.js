@@ -340,7 +340,7 @@ async function clickSendWithMarker(tabId, expectedComposerMarker, conversationKe
   return outcome;
 }
 
-function inspectTransferStateInPage(expectedConversationKey) {
+function inspectTransferStateInPage(expectedConversationKey, partMarker, acknowledgementText) {
   const match = location.pathname.match(/\/c\/([^/]+)/);
   const conversationKey = match ? "conversation:" + decodeURIComponent(match[1]) : null;
   if (!expectedConversationKey || conversationKey !== expectedConversationKey) {
@@ -363,23 +363,20 @@ function inspectTransferStateInPage(expectedConversationKey) {
     conversationHash = Math.imul(conversationHash, 16777619);
   }
 
-  const assistantNodes = Array.from(document.querySelectorAll(
-    '[data-message-author-role="assistant"], [data-turn="assistant"]'
-  ));
-  const turnNodes = Array.from(document.querySelectorAll('[data-testid^="conversation-turn-"]'));
-  const latestNode = assistantNodes.length
-    ? assistantNodes[assistantNodes.length - 1]
-    : (turnNodes.length ? turnNodes[turnNodes.length - 1] : null);
-  const paragraphs = latestNode ? Array.from(latestNode.querySelectorAll("p")) : [];
-  const latestAssistantText = paragraphs.length
-    ? (paragraphs[paragraphs.length - 1].innerText || paragraphs[paragraphs.length - 1].textContent || "")
-    : (latestNode?.innerText || latestNode?.textContent || "");
-
-  let assistantHash = 2166136261;
-  for (let index = 0; index < latestAssistantText.length; index += 1) {
-    assistantHash ^= latestAssistantText.charCodeAt(index);
-    assistantHash = Math.imul(assistantHash, 16777619);
-  }
+  const normalizedText = conversationText.replace(/\s+/gu, " ").trim().toLocaleLowerCase();
+  const normalizedMarker = String(partMarker || "").replace(/\s+/gu, " ").trim().toLocaleLowerCase();
+  const normalizedAcknowledgement = String(acknowledgementText || "")
+    .replace(/\s+/gu, " ").trim().toLocaleLowerCase();
+  const markerIndex = normalizedMarker ? normalizedText.lastIndexOf(normalizedMarker) : -1;
+  const acknowledgementIndex = normalizedAcknowledgement
+    ? normalizedText.lastIndexOf(normalizedAcknowledgement)
+    : -1;
+  const textAfterAcknowledgement = acknowledgementIndex >= 0
+    ? normalizedText.slice(acknowledgementIndex + normalizedAcknowledgement.length).trim()
+    : "";
+  const acknowledgementAfterPart = markerIndex >= 0 &&
+    acknowledgementIndex > markerIndex &&
+    (textAfterAcknowledgement === "" || /^[.!…]+$/u.test(textAfterAcknowledgement));
 
   const stopSelectors = [
     'button[data-testid="stop-button"]',
@@ -397,13 +394,12 @@ function inspectTransferStateInPage(expectedConversationKey) {
     valid: true,
     conversationKey,
     activityFingerprint: conversationText.length + ":" + (conversationHash >>> 0).toString(16),
-    assistantFingerprint: latestAssistantText.length + ":" + (assistantHash >>> 0).toString(16),
-    latestAssistantText: latestAssistantText.slice(-1_000),
+    acknowledgementAfterPart,
     generating
   };
 }
 
-async function inspectTransferState(tabId) {
+async function inspectTransferState(tabId, partMarker) {
   const tab = await chrome.tabs.get(tabId);
   if (!tab?.url || getConversationKeyFromUrl(tab.url) !== sourceTabContext?.conversationKey) {
     throw new Error("Исходная вкладка или разговор изменились во время передачи частей");
@@ -411,7 +407,11 @@ async function inspectTransferState(tabId) {
   const injected = await chrome.scripting.executeScript({
     target: { tabId },
     func: inspectTransferStateInPage,
-    args: [sourceTabContext.conversationKey]
+    args: [
+      sourceTabContext.conversationKey,
+      partMarker || "",
+      ClbResultTransfer.NEXT_PART_ACKNOWLEDGEMENT
+    ]
   });
   const state = injected?.[0]?.result;
   if (!state?.valid) {
@@ -420,21 +420,19 @@ async function inspectTransferState(tabId) {
   return state;
 }
 
-async function waitForNextPartAcknowledgement(tabId, baselineState, partNumber, totalParts) {
+async function waitForNextPartAcknowledgement(tabId, baselineState, part) {
   const deadline = Date.now() + 180_000;
   while (Date.now() < deadline) {
-    const state = await inspectTransferState(tabId);
-    const acknowledged = ClbResultTransfer.isNextPartAcknowledgement(state.latestAssistantText);
+    const state = await inspectTransferState(tabId, part.marker);
     if (state.activityFingerprint !== baselineState.activityFingerprint &&
-        state.assistantFingerprint !== baselineState.assistantFingerprint &&
-        acknowledged && !state.generating) {
+        state.acknowledgementAfterPart && !state.generating) {
       return state;
     }
     await new Promise((resolve) => setTimeout(resolve, 1_000));
   }
   throw new Error(
     "Не получено точное подтверждение «Жду следующую часть» после части " +
-    partNumber + "/" + totalParts + ". Следующие части не отправлены."
+    part.index + "/" + part.total + ". Следующие части не отправлены."
   );
 }
 
@@ -460,7 +458,7 @@ async function sendOversizedResultInParts(parts, blockIds, approvedActivityFinge
         throw new Error("В поле ввода появился новый текст. Следующая часть не добавлена и не отправлена.");
       }
 
-      const baselineState = await inspectTransferState(source.tabId);
+      const baselineState = await inspectTransferState(source.tabId, part.marker);
       await insertResultIntoChatGPTComposer(source.tabId, part.text);
       await clickSendWithMarker(source.tabId, part.marker, sourceTabContext.conversationKey);
       sentParts += 1;
@@ -471,7 +469,7 @@ async function sendOversizedResultInParts(parts, blockIds, approvedActivityFinge
         statusElement.textContent = "Отправлена часть " + part.index + "/" + part.total +
           ". Ожидаю от ChatGPT подтверждение «Жду следующую часть»…";
         const acknowledgement = await waitForNextPartAcknowledgement(
-          source.tabId, baselineState, part.index, part.total
+          source.tabId, baselineState, part
         );
         approvedActivityFingerprint = acknowledgement.activityFingerprint;
       }

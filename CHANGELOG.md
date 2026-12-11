@@ -10,6 +10,13 @@
 
 ## Unreleased
 
+- Added two explicit combined Side Panel workflows while retaining the original Page Reader and per-block Execute controls: **Прочитать и выполнить** and **Прочитать, выполнить и отправить**.
+- Bound Page Reader execution to the original tab and explicit ChatGPT conversation ID. Switching tabs/windows during execution is supported; a closed source tab, unknown conversation ID, or changed conversation stops insertion/sending.
+- Added metadata-only conversation activity detection. New activity in the same conversation triggers a Yes/No confirmation before the send workflow continues. Existing composer text triggers a separate confirmation; Yes appends the result and sends the combined text, while No leaves the draft unchanged.
+- Added guarded sequential execution and automatic-send eligibility checks: every block must return `COMPLETED` / `AUTO_ALLOW`, no outer error, no timeout, and an integer exit code. Nonzero exit codes remain eligible for assistant diagnosis; timeout and technical failures are not auto-sent.
+- Results over 8,000 Unicode code points are never auto-sent and continue through the existing overflow-instruction / sequential-copy workflow. A `chrome.storage.session` block-ID guard prevents duplicate automatic sends in the current browser session.
+- The combined workflows are implemented in code but still require live Chrome testing; existing manual controls remain in place.
+
 - Increased the Bash executor output cap to 64 KiB (65,536 bytes) independently for stdout and stderr; retained explicit per-stream truncation flags and added regression coverage.
 
 - Verified the refactored shared JSON transport in Chrome: PING and SYSTEM_STATUS both returned correlated, valid responses; all 37 Python unit tests passed (development Windows 10 + WSL2, 2026-12-04).

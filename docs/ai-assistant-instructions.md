@@ -95,7 +95,7 @@ Two combined controls have also been added:
 
 The third button may send only if every execution response is technically complete: outer status `COMPLETED`, decision `AUTO_ALLOW`, no outer error, `timed_out=false`, and an integer `exit_code`. A nonzero exit code is a normal completed shell result and MAY be sent so the assistant can analyze the error. A timeout, transport failure, or other technical failure MUST NOT be auto-sent.
 - Results larger than 8,000 Unicode code points MUST NOT be auto-sent. The established overflow instruction and Side Panel copy-parts workflow is used instead.
-- A session-scoped duplicate-send guard records block IDs before clicking Send. A block already auto-sent during the current browser session MUST NOT be auto-sent again by the combined workflow.
+- A persistent duplicate-send guard stores block IDs in `chrome.storage.local` before clicking Send. A block already auto-sent MUST NOT be auto-sent again by the combined workflow, including after a Side Panel reload or full Chrome restart. The IDs remain in the local Chrome profile until extension data is cleared or the extension is removed.
 - Existing manual controls are retained during testing. Do not tell the user that they have been removed.
 
 ### Result delivery and oversized output

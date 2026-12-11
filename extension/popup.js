@@ -503,9 +503,14 @@ async function sendOversizedResultInParts(parts, blockIds, approvedActivityFinge
 
     statusElement.textContent = "Все " + parts.length +
       " частей автоматически отправлены в исходный разговор. ChatGPT получил полный вывод и может начинать анализ.";
+    partsProgressElement.textContent = "Автоматически отправлено частей: " + parts.length + "/" + parts.length + ".";
   } catch (error) {
     nextResultPartIndex = sentParts;
     updateCopyButton();
+    partsProgressElement.textContent = sentParts === 0
+      ? "Автоматическая передача не отправила ни одной части; доступна ручная передача."
+      : "Автоматически отправлено частей: " + sentParts + "/" + parts.length +
+        ". Следующая часть доступна для ручной передачи.";
     throw new Error(
       "Автоматическая передача остановлена после " + sentParts + "/" + parts.length +
       " частей: " + String(error?.message || error) +

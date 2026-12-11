@@ -4,7 +4,7 @@
   const pending = new Set();
 
   async function readStored() {
-    const stored = await chrome.storage.session.get(STORAGE_KEY);
+    const stored = await chrome.storage.local.get(STORAGE_KEY);
     return new Set(Array.isArray(stored[STORAGE_KEY]) ? stored[STORAGE_KEY] : []);
   }
 
@@ -24,7 +24,7 @@
         return false;
       }
       uniqueIds.forEach((id) => stored.add(id));
-      await chrome.storage.session.set({ [STORAGE_KEY]: Array.from(stored) });
+      await chrome.storage.local.set({ [STORAGE_KEY]: Array.from(stored) });
       return true;
     } catch (error) {
       uniqueIds.forEach((id) => pending.delete(id));

@@ -349,6 +349,7 @@ async function insertAndMaybeSendResult(resultText, autoSend, blockIds) {
         statusElement.textContent = "Отправка отменена. Результат оставлен в Side Panel.";
         return;
       }
+      approvedActivityFingerprint = sourceCheck.activityFingerprint;
     }
 
     composerSnapshot = await inspectComposer(sourceCheck.tabId);
@@ -365,6 +366,16 @@ async function insertAndMaybeSendResult(resultText, autoSend, blockIds) {
 
   const finalCheck = await ensureSourceTabActive();
   if (autoSend && !tooLarge) {
+    if (finalCheck.activityFingerprint !== approvedActivityFingerprint) {
+      const approved = await askForConfirmation(
+        "В исходном разговоре снова появилась новая активность. Всё равно отправить результат?"
+      );
+      if (!approved) {
+        statusElement.textContent = "Отправка отменена. Результат оставлен в Side Panel.";
+        return;
+      }
+      approvedActivityFingerprint = finalCheck.activityFingerprint;
+    }
     const latestComposer = await inspectComposer(finalCheck.tabId);
     if (composerSnapshot && latestComposer.textFingerprint !== composerSnapshot.textFingerprint) {
       const approved = await askForConfirmation(
@@ -386,6 +397,15 @@ async function insertAndMaybeSendResult(resultText, autoSend, blockIds) {
 
   // Re-check conversation identity immediately before the irreversible action.
   const sendCheck = await ensureSourceTabActive();
+  if (sendCheck.activityFingerprint !== approvedActivityFingerprint) {
+    const approved = await askForConfirmation(
+      "В исходном разговоре появилась ещё одна активность после вставки результата. Отправить его сейчас?"
+    );
+    if (!approved) {
+      statusElement.textContent = "Отправка отменена. Результат оставлен в поле ввода и Side Panel; ничего не отправлено.";
+      return;
+    }
+  }
   const sentIds = await getAutoSentBlockIds();
   if (blockIds.some((id) => sentIds.has(id))) {
     statusElement.textContent = "Отправка остановлена защитой от повторной отправки.";
@@ -763,9 +783,8 @@ function extractMarkedBlocksFromPage() {
   const markerIds = markedCodeBlocks.map(getMarkerId);
   const selectedMarkerIds = selectedGroup ? selectedGroup.elements.map(getMarkerId) : [];
   const conversationMatch = location.pathname.match(/\/c\/([^/]+)/);
-  const conversationKey = conversationMatch
-    ? "conversation:" + decodeURIComponent(conversationMatch[1])
-    : "path:" + (location.pathname.replace(/\/+$/, "") || "/");
+  if (!conversationMatch) throw new Error("Page Reader требует открытый разговор с идентификатором /c/…");
+  const conversationKey = "conversation:" + decodeURIComponent(conversationMatch[1]);
   const activityNodes = Array.from(document.querySelectorAll(
     '[data-testid^="conversation-turn-"], [data-message-id]'
   ));
@@ -1111,6 +1130,8 @@ async function runCombinedWorkflow(autoSend) {
       resultBlocks.push(createClbResultBlock(response));
       const execution = response.result || {};
       if (response.status !== "COMPLETED" ||
+          response.decision !== "AUTO_ALLOW" ||
+          response.error !== null ||
           execution.timed_out === true ||
           !Number.isInteger(execution.exit_code)) {
         technicalFailure = true;

@@ -325,6 +325,7 @@ async function insertAndMaybeSendResult(resultText, autoSend, blockIds) {
   }
 
   const sourceCheck = await ensureSourceTabActive();
+  let approvedActivityFingerprint = sourceCheck.activityFingerprint;
   const composerText = tooLarge ? COMPOSER_OVERFLOW_INSTRUCTION : resultText;
 
   let composerSnapshot = null;

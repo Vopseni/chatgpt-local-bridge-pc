@@ -46,7 +46,7 @@ Provide a usable workflow between ChatGPT and the local WSL executor through the
 - Use a fresh UUIDv4 result identifier for every execution result. It is independent of the command `block_id`.
 - Preserve the outer CLB response metadata and the executor's actual result fields.
 - Append the formatted result to the normal ChatGPT message composer, preserving any existing draft.
-- Do not submit the message automatically. The implementation does not press Enter or click Send.
+- The non-sending workflow must not submit the message. The guarded send workflow may click the Send button only after the user explicitly chose that action and all safeguards passed.
 - Ensure ordinary assistant prose remains distinguishable from terminal output.
 
 The normative result format and assistant interpretation rules are in [CLB Code Block Format](code-block-format.md), section 11, and [AI Assistant Instructions](ai-assistant-instructions.md).
@@ -61,7 +61,7 @@ The normative result format and assistant interpretation rules are in [CLB Code 
 
 **Verified manual behavior:**
 - the result is inserted into the correct composer and remains editable;
-- the user can manually send the prepared text; the extension does not submit it;
+- the user can manually send the prepared text in the original manual workflow; the new combined auto-send behavior is not yet live-verified;
 - stdout and stderr are separate and execution metadata is retained;
 - successful, nonzero-exit, timeout, and oversized-output cases were exercised;
 - a 400-line (~47 KB) stdout test returned all 400 lines and the final marker, with `stdout_truncated: false`, `stderr_truncated: false`, `exit_code: 0`, and `timed_out: false`;

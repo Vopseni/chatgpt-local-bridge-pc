@@ -628,8 +628,6 @@ async function insertAndMaybeSendResult(resultText, autoSend, blockIds) {
   statusElement.textContent = "Кнопка Send нажата в исходном разговоре.";
 }
 
-const RESPONSE_STATUSES =
-
 const RESPONSE_STATUSES = new Set(["COMPLETED", "WAITING_APPROVAL", "REJECTED", "FAILED"]);
 const RESPONSE_DECISIONS = new Set(["AUTO_ALLOW", "REQUIRE_APPROVAL", "DENY"]);
 

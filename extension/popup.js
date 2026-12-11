@@ -122,18 +122,16 @@ function getConversationKeyFromUrl(url) {
     throw new Error("Исходная вкладка больше не открывает ChatGPT");
   }
   const match = parsedUrl.pathname.match(/\/c\/([^/]+)/);
-  return match
-    ? "conversation:" + decodeURIComponent(match[1])
-    : "path:" + (parsedUrl.pathname.replace(/\/+$/, "") || "/");
+  if (!match) throw new Error("Не удалось однозначно определить ID исходного разговора ChatGPT");
+  return "conversation:" + decodeURIComponent(match[1]);
 }
 
 // Runs inside the original ChatGPT tab. It returns identifiers and lengths only,
 // never conversation text.
 function readConversationSnapshotInPage() {
   const match = location.pathname.match(/\/c\/([^/]+)/);
-  const conversationKey = match
-    ? "conversation:" + decodeURIComponent(match[1])
-    : "path:" + (location.pathname.replace(/\/+$/, "") || "/");
+  if (!match) throw new Error("Page Reader требует открытый разговор с идентификатором /c/…");
+  const conversationKey = "conversation:" + decodeURIComponent(match[1]);
   const nodes = Array.from(document.querySelectorAll(
     '[data-testid^="conversation-turn-"], [data-message-id]'
   ));

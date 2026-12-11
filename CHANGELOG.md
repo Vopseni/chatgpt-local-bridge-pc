@@ -8,6 +8,13 @@
 - Recorded the current manual workflow as verified; automatic insertion/detection/execution remains a separate next-stage task.
 
 
+## 2026-12-11 — Combined workflow and guarded auto-send live verification
+
+- Verified **Прочитать и выполнить** in Chrome: the marked block was read and executed, and the result was inserted into the composer without automatic submission; the user sent it manually.
+- Verified **Прочитать, выполнить и отправить** in Chrome after the UUID-based composer marker fix: a harmless test command returned `COMPLETED` / `AUTO_ALLOW`, `exit_code: 0`, no timeout, and no truncation; CLB automatically sent the result into the conversation without a manual Send click.
+- Confirmed the fix that checks for the unique CLB-RESULT UUID in the composer rather than comparing the entire formatted result, which may have normalized whitespace.
+- This confirms the basic success path only. Same-conversation activity prompts, existing-draft Yes/No behavior, changed/closed source tab stops, nonzero exit handling, timeout/technical-error stop, oversized-output stop, and duplicate-send protection remain to be tested live.
+
 ## Unreleased
 
 - Added two explicit combined Side Panel workflows while retaining the original Page Reader and per-block Execute controls: **Прочитать и выполнить** and **Прочитать, выполнить и отправить**.
@@ -15,7 +22,7 @@
 - Added metadata-only conversation activity detection. New activity in the same conversation triggers a Yes/No confirmation before the send workflow continues. Existing composer text triggers a separate confirmation; Yes appends the result and sends the combined text, while No leaves the draft unchanged.
 - Added guarded sequential execution and automatic-send eligibility checks: every block must return `COMPLETED` / `AUTO_ALLOW`, no outer error, no timeout, and an integer exit code. Nonzero exit codes remain eligible for assistant diagnosis; timeout and technical failures are not auto-sent.
 - Results over 8,000 Unicode code points are never auto-sent and continue through the existing overflow-instruction / sequential-copy workflow. A `chrome.storage.session` block-ID guard prevents duplicate automatic sends in the current browser session.
-- The combined workflows are implemented in code but still require live Chrome testing; existing manual controls remain in place.
+- Live Chrome verification completed on 2026-12-11: **Прочитать и выполнить** successfully read, executed, and inserted a result without sending; **Прочитать, выполнить и отправить** successfully executed a harmless command and automatically sent its CLB-RESULT into the original conversation without a manual Send click. The auto-send test returned `COMPLETED`, `AUTO_ALLOW`, `exit_code: 0`, `timed_out: false`, and no output truncation. The UUID-based pre-send result check passed. Existing manual controls remain in place; broader safeguard/edge-case tests are still pending.
 
 - Increased the Bash executor output cap to 64 KiB (65,536 bytes) independently for stdout and stderr; retained explicit per-stream truncation flags and added regression coverage.
 

@@ -19,12 +19,20 @@
 
     <section class="page-reader">
       <button id="page-reader" class="primary-action" type="button">Прочитать блоки</button>
-      <p class="note">Читает только CLB-блоки в текущей открытой странице ChatGPT. Код не исполняется.</p>
+      <button id="read-execute" class="combined-action" type="button">Прочитать и выполнить</button>
+      <button id="read-execute-send" class="combined-action send-action" type="button">Прочитать, выполнить и отправить</button>
+      <p class="note">Существующие ручные действия сохранены. Автоматическая отправка выполняется только отдельной кнопкой и с проверками.</p>
     </section>
 
     <section id="blocks-panel" class="blocks-panel" hidden>
       <h2>Найденные блоки</h2>
       <div id="blocks-list"></div>
+    </section>
+
+    <section id="confirmation-panel" class="confirmation-panel" hidden aria-live="assertive">
+      <p id="confirmation-message"></p>
+      <button id="confirmation-yes" type="button">Да</button>
+      <button id="confirmation-no" class="secondary-action" type="button">Нет</button>
     </section>
 
     <p id="status" class="operation-status" role="status" aria-live="polite">Ожидание команды</p>

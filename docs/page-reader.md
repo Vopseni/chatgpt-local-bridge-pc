@@ -73,7 +73,8 @@ The extension uses:
 - `activeTab` to access the tab explicitly selected by the user;
 - `scripting` for one-shot DOM extraction and one-shot composer insertion;
 - `sidePanel` to host the persistent extension interface;
-- `storage` to retain the session-scoped duplicate auto-send guard.
+- `storage` to retain the session-scoped duplicate auto-send guard;
+- `windows` to focus the original browser window before composer insertion and sending.
 
 The extension does not declare persistent content scripts or host permissions for continuous page observation.
 

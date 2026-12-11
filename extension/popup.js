@@ -121,19 +121,19 @@ function getConversationKeyFromUrl(url) {
   if (parsedUrl.protocol !== "https:" || !allowedHosts.has(parsedUrl.hostname)) {
     throw new Error("Исходная вкладка больше не открывает ChatGPT");
   }
-  const match = parsedUrl.pathname.match(/\\/c\\/([^/]+)/);
+  const match = parsedUrl.pathname.match(/\/c\/([^/]+)/);
   return match
     ? "conversation:" + decodeURIComponent(match[1])
-    : "path:" + (parsedUrl.pathname.replace(/\\/+$/, "") || "/");
+    : "path:" + (parsedUrl.pathname.replace(/\/+$//, "") || "/");
 }
 
 // Runs inside the original ChatGPT tab. It returns identifiers and lengths only,
 // never conversation text.
 function readConversationSnapshotInPage() {
-  const match = location.pathname.match(/\\/c\\/([^/]+)/);
+  const match = location.pathname.match(/\/c\/([^/]+)/);
   const conversationKey = match
     ? "conversation:" + decodeURIComponent(match[1])
-    : "path:" + (location.pathname.replace(/\\/+$/, "") || "/");
+    : "path:" + (location.pathname.replace(/\/+$//, "") || "/");
   const nodes = Array.from(document.querySelectorAll(
     '[data-testid^="conversation-turn-"], [data-message-id]'
   ));
@@ -555,10 +555,10 @@ function extractMarkedBlocksFromPage() {
   };
   const markerIds = markedCodeBlocks.map(getMarkerId);
   const selectedMarkerIds = selectedGroup ? selectedGroup.elements.map(getMarkerId) : [];
-  const conversationMatch = location.pathname.match(/\\/c\\/([^/]+)/);
+  const conversationMatch = location.pathname.match(/\/c\/([^/]+)/);
   const conversationKey = conversationMatch
     ? "conversation:" + decodeURIComponent(conversationMatch[1])
-    : "path:" + (location.pathname.replace(/\\/+$/, "") || "/");
+    : "path:" + (location.pathname.replace(/\/+$//, "") || "/");
   const activityNodes = Array.from(document.querySelectorAll(
     '[data-testid^="conversation-turn-"], [data-message-id]'
   ));
@@ -704,7 +704,6 @@ async function executeCodeBlock(blockId) {
     if (!sourceTabContext) {
       throw new Error("Сначала выполни «Прочитать блоки» в нужном разговоре");
     }
-    const targetTab = { id: sourceTabContext.tabId };
     const request = createRequest(
       "EXECUTE_CODE_BLOCK",
       {},

@@ -12,9 +12,10 @@
 - Chrome Manifest V3 extension with a persistent Chrome Side Panel control panel.
 - Page Reader extracts marked code blocks from assistant messages in the active ChatGPT page.
 - The backend parses and registers marked blocks, assigning persistent sequence numbers and detecting repeated IDs or changed-content conflicts.
-- The extension presents eligible blocks with a manual **Выполнить** action.
-- The backend executes a stored block through the local Bash executor and returns separate stdout/stderr, exit code, timeout, duration, and truncation metadata.
-- After execution, the extension formats the actual CLB response as a `CLB-RESULT` block and appends it to the active ChatGPT message composer without submitting the message.
+- The extension retains the original **Прочитать блоки** and per-block **Выполнить** controls.
+- **Прочитать и выполнить** reads/registers the current response, executes unique eligible blocks sequentially, and inserts combined CLB-RESULT output without sending.
+- **Прочитать, выполнить и отправить** adds a guarded Send step. It requires the same source conversation, asks for confirmation if new activity appeared in that conversation, and separately asks before including existing composer text.
+- The backend executes stored blocks through the local Bash executor and returns separate stdout/stderr, exit code, timeout, duration, and truncation metadata.
 - Code-block registry and metadata-only lifecycle journal; command bodies are not stored in the registry or lifecycle journal.
 - Windows Native Messaging host with length-prefixed framing, fixed WSL invocation, timeout, response correlation checks, and a dedicated Windows launcher.
 - Per-user PowerShell installer for Chrome Native Messaging registration.
@@ -22,16 +23,17 @@
 ## Current execution workflow
 
 1. The assistant authors a CLB-CODE block using the format in [CLB Code Block Format](docs/code-block-format.md).
-2. The user opens the extension Side Panel and explicitly invokes Page Reader.
-3. The extension extracts eligible marked blocks from the active ChatGPT page and submits them to the local backend.
+2. The user explicitly clicks a Side Panel action: **Прочитать блоки**, **Прочитать и выполнить**, or **Прочитать, выполнить и отправить**.
+3. Page Reader records the source tab and explicit conversation ID, extracts eligible marked blocks, and submits them to the local backend.
 4. The backend validates and registers the blocks. Registration alone does not execute them.
-5. The user clicks **Выполнить** for an eligible block.
-6. The backend executes the stored source and returns the execution result to the Side Panel.
-7. The extension inserts a uniquely identified `CLB-RESULT` block at the end of the active ChatGPT composer. Existing draft text is preserved; the message is never sent automatically.
+5. The combined controls execute eligible blocks sequentially. The non-sending control inserts the combined result; the send control may click Send only after all guards and confirmations pass.
+6. If the source conversation changes or closes, insertion/sending stops. Switching tabs/windows during execution is harmless; CLB returns to the source tab.
+7. If new activity appeared in the same conversation, the send control asks for confirmation. Existing composer text triggers a separate Yes/No confirmation. No leaves the draft untouched and cancels sending.
+8. Timeout/technical failures and results over 8,000 Unicode code points are never auto-sent. Oversized results use the established Side Panel copy-parts workflow.
 
 The Side Panel displays the complete returned response as JSON. The extension counts Unicode code points in the formatted result: up to and including 8,000 characters, it inserts the complete `CLB-RESULT` into the ChatGPT composer; above 8,000, it inserts an instruction and provides sequential copy-part controls. Each copied part, including its header/instruction, is no longer than 8,000 characters. The user sends parts manually and the extension never clicks Send.
 
-The manual workflow has been exercised end to end, including a 400-line stdout test with no truncation. Automatic detection/insertion/execution is not part of the current implementation; it is the next planned development stage and will be approached separately after the manual workflow is accepted.
+The original manual workflow has been exercised end to end, including a 400-line stdout test with no truncation. The two combined controls are now implemented in the development branch but have not yet been live-tested in Chrome. Continuous automatic detection remains out of scope.
 
 ## CLB formats and assistant setup
 
@@ -45,8 +47,9 @@ Execution results use independent `CLB-RESULT-BEGIN` / `CLB-RESULT-END` markers 
 
 ## Not implemented or not yet verified
 
-- Automatic marked-block detection and execution without a manual Side Panel action.
-- Removal of the manual execution button only after the automatic workflow has been tested and confirmed reliable.
+- Continuous automatic marked-block detection and execution without a manual Side Panel action.
+- Live end-to-end verification of the newly added combined execution and guarded auto-send controls.
+- Removal of the original manual controls; they remain until the user accepts the new workflows after testing.
 - Successful installation and portability validation on a clean second Windows machine.
 - Production-level security review and hardening.
 - Local approval UI and a complete approval lifecycle.

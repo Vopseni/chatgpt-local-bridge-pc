@@ -327,7 +327,7 @@ async function inspectComposer(tabId, conversationKey) {
 }
 
 async function clickSend(tabId, resultText, conversationKey) {
-  const markerMatch = resultText.match(/^CLB-RESULT-BEGIN\\s*\\|\\s*(CLB-[0-9a-f-]{36})/m);
+  const markerMatch = resultText.match(/^CLB-RESULT-BEGIN\s*\|\s*(CLB-[0-9a-f-]{36})/m);
   if (!markerMatch) throw new Error("Не удалось определить ID CLB-RESULT для безопасной проверки отправки");
   const expectedResultId = markerMatch[1];
   const injected = await chrome.scripting.executeScript({

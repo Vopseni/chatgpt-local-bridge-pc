@@ -237,8 +237,6 @@ function clickChatGPTSendButtonInPage(expectedResultText) {
   }
   if (!sendButton) return { sent: false, reason: "Активная кнопка Send не найдена" };
 
-  const composer = inspectChatGPTComposerInPage();
-  if (!composer.found) return { sent: false, reason: "Поле ввода ChatGPT не найдено" };
   const inputs = [
     "#prompt-textarea",
     '[data-testid="prompt-textarea"]',
@@ -949,12 +947,13 @@ async function executeCodeBlock(blockId) {
   }
 }
 
-async function runPageReader() {
+async function runPageReader(options = {}) {
   // In Side Panel context, resolve the active tab in the last-focused browser window.
   setActionButtonsDisabled(true);
   blocksListElement.replaceChildren();
   blocksPanelElement.hidden = true;
   sourceTabContext = null;
+  lastReadStatuses = [];
   statusElement.textContent = "Page Reader: проверка вкладки…";
   resultElement.textContent = "";
   resultParts = [];
@@ -1011,6 +1010,7 @@ async function runPageReader() {
       conversationKey: extraction.conversation.conversationKey,
       activityFingerprint: extraction.conversation.activityFingerprint
     };
+    lastReadStatuses = Array.isArray(result.statuses) ? result.statuses : [];
     renderCodeBlocks(result.statuses);
     statusElement.textContent = "Page Reader: CLB обработал " + (result.count ?? 0) + " блок(ов)";
     // Deliberately show metadata only; never echo code into the popup.
@@ -1032,12 +1032,88 @@ async function runPageReader() {
     resultElement.textContent = error.message;
     updateCopyButton();
   } finally {
+    if (!options.keepDisabled) setActionButtonsDisabled(false);
+  }
+}
+
+async function runCombinedWorkflow(autoSend) {
+  if (workflowInProgress) return;
+  workflowInProgress = true;
+  setActionButtonsDisabled(true);
+  try {
+    await runPageReader({ keepDisabled: true });
+    if (!sourceTabContext) return;
+
+    const eligible = lastReadStatuses.filter((block) =>
+      block && typeof block.block_id === "string" &&
+      (block.status === "NEW" || block.status === "ALREADY_SEEN")
+    );
+    const uniqueBlocks = Array.from(new Map(eligible.map((block) => [block.block_id, block])).values());
+    if (uniqueBlocks.length === 0) {
+      statusElement.textContent = "Нет блоков со статусом NEW или ALREADY_SEEN для выполнения.";
+      return;
+    }
+
+    resultElement.textContent = "";
+    resultParts = [];
+    nextResultPartIndex = 0;
+    updateCopyButton();
+    const resultBlocks = [];
+    const blockIds = [];
+    let technicalFailure = false;
+
+    for (let index = 0; index < uniqueBlocks.length; index += 1) {
+      const block = uniqueBlocks[index];
+      statusElement.textContent = "Выполнение блока " + (index + 1) + "/" + uniqueBlocks.length + "…";
+      blockIds.push(block.block_id);
+      let response;
+      try {
+        const request = createRequest("EXECUTE_CODE_BLOCK", {}, { block_id: block.block_id });
+        response = await sendNativeRequest(request, EXECUTOR_TIMEOUT_MS);
+        setConnectionStatus(true);
+      } catch (error) {
+        resultBlocks.push("CLB execution transport error: " + String(error?.message || error));
+        technicalFailure = true;
+        if (showNativeConnectionError(error)) setConnectionStatus(false);
+        break;
+      }
+
+      resultBlocks.push(createClbResultBlock(response));
+      const execution = response.result || {};
+      if (response.status !== "COMPLETED" ||
+          execution.timed_out === true ||
+          !Number.isInteger(execution.exit_code)) {
+        technicalFailure = true;
+        break;
+      }
+    }
+
+    const combinedResult = resultBlocks.join("\n\n");
+    resultElement.textContent = combinedResult;
+    updateCopyButton();
+
+    if (autoSend && technicalFailure) {
+      await insertAndMaybeSendResult(combinedResult, false, blockIds);
+      statusElement.textContent += " Автоотправка отключена из-за тайм-аута или технической ошибки; результат не отправлен.";
+      return;
+    }
+
+    await insertAndMaybeSendResult(combinedResult, autoSend, blockIds);
+  } catch (error) {
+    if (showNativeConnectionError(error)) setConnectionStatus(false);
+    statusElement.textContent = "Комбинированный сценарий остановлен: " + String(error?.message || error);
+  } finally {
+    workflowInProgress = false;
     setActionButtonsDisabled(false);
   }
 }
 
 pingButton.addEventListener("click", () => runOperation("PING"));
 systemStatusButton.addEventListener("click", () => runOperation("SYSTEM_STATUS"));
-pageReaderButton.addEventListener("click", runPageReader);
+pageReaderButton.addEventListener("click", () => runPageReader());
+readExecuteButton.addEventListener("click", () => runCombinedWorkflow(false));
+readExecuteSendButton.addEventListener("click", () => runCombinedWorkflow(true));
+confirmationYesButton.addEventListener("click", () => resolveConfirmation(true));
+confirmationNoButton.addEventListener("click", () => resolveConfirmation(false));
 copyResultButton.addEventListener("click", copyResultToClipboard);
 copyNextPartButton.addEventListener("click", copyNextResultPart);

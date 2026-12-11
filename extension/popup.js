@@ -124,7 +124,7 @@ function getConversationKeyFromUrl(url) {
   const match = parsedUrl.pathname.match(/\/c\/([^/]+)/);
   return match
     ? "conversation:" + decodeURIComponent(match[1])
-    : "path:" + (parsedUrl.pathname.replace(/\/+$//, "") || "/");
+    : "path:" + (parsedUrl.pathname.replace(/\/+$/, "") || "/");
 }
 
 // Runs inside the original ChatGPT tab. It returns identifiers and lengths only,
@@ -133,7 +133,7 @@ function readConversationSnapshotInPage() {
   const match = location.pathname.match(/\/c\/([^/]+)/);
   const conversationKey = match
     ? "conversation:" + decodeURIComponent(match[1])
-    : "path:" + (location.pathname.replace(/\/+$//, "") || "/");
+    : "path:" + (location.pathname.replace(/\/+$/, "") || "/");
   const nodes = Array.from(document.querySelectorAll(
     '[data-testid^="conversation-turn-"], [data-message-id]'
   ));
@@ -558,7 +558,7 @@ function extractMarkedBlocksFromPage() {
   const conversationMatch = location.pathname.match(/\/c\/([^/]+)/);
   const conversationKey = conversationMatch
     ? "conversation:" + decodeURIComponent(conversationMatch[1])
-    : "path:" + (location.pathname.replace(/\/+$//, "") || "/");
+    : "path:" + (location.pathname.replace(/\/+$/, "") || "/");
   const activityNodes = Array.from(document.querySelectorAll(
     '[data-testid^="conversation-turn-"], [data-message-id]'
   ));

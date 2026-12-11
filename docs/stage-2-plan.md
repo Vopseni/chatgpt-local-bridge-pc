@@ -7,7 +7,7 @@
 
 ## Objective
 
-Provide a usable workflow between ChatGPT and the local WSL executor through the Chrome extension. Develop and verify a controlled manual workflow first; only then automate detection and execution.
+Provide a usable workflow between ChatGPT and the local WSL executor through the Chrome extension. Keep all execution explicitly user-triggered, and add a guarded combined flow without introducing continuous page observation or autonomous block discovery.
 
 ## Current implementation
 
@@ -27,7 +27,7 @@ Provide a usable workflow between ChatGPT and the local WSL executor through the
 - A session-scoped `chrome.storage.session` guard prevents automatic re-sending of a block ID in the same browser session.
 - `EXECUTE_CODE_BLOCK` retrieves the stored source, checks it against the registered block, and invokes the Bash executor.
 - Executor response includes stdout, stderr, exit code, timeout state, truncation flags, and duration. Each stream is capped independently at 64 KiB (65,536 bytes).
-- Side Panel displays the full returned native response. Composer insertion uses an 8,000-character threshold: at or below the threshold, the full structured CLB-RESULT is inserted; above it, an overflow instruction is inserted and the full result remains available in the Side Panel. The user can copy sequential numbered parts; each complete message (including instruction/header) is at most 8,000 Unicode code points. Nothing is submitted automatically.
+- Side Panel displays the full returned native response. Composer insertion uses an 8,000-character threshold: at or below the threshold, the full structured CLB-RESULT is inserted; above it, an overflow instruction is inserted and the full result remains available in the Side Panel. The user can copy sequential numbered parts; each complete message (including instruction/header) is at most 8,000 Unicode code points. Oversized results are never auto-sent. The non-sending control does not submit; the third combined control may click Send only after all guards and confirmations pass.
 
 ## Agreed implementation order
 

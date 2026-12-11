@@ -70,25 +70,43 @@ A language model can produce a UUIDv4-shaped identifier, but it is not a cryptog
 - Do not add `TARGET:`, `ACTION:`, explanatory labels, or Markdown fences inside the block; CLB passes the body to Bash as executable input.
 - Put explanations, target descriptions, and expected effects in ordinary assistant prose outside the marked block.
 
-## Verified manual workflow (current implementation)
+## Verified and combined workflows
 
-The supported workflow is manual and user-controlled. The Chrome extension uses a persistent Side Panel (not the short-lived toolbar popup):
+Every workflow still requires an explicit user click in the CLB Side Panel. The extension does not continuously watch the page and does not autonomously discover new code blocks.
 
-1. The assistant explains the proposed command in ordinary prose and emits a complete CLB-CODE block in one fenced code block.
-2. The user clicks **Page Reader** in the CLB extension popup. The assistant must not tell the user to copy/paste the block; it is already present in the current ChatGPT page.
-3. Page Reader extracts and registers the marked block. Extraction or registration alone does not execute it.
-4. The user clicks **Выполнить** for the detected block in the popup.
-5. After successful execution, the extension prepares the result for the normal ChatGPT message composer. It counts Unicode code points in the complete formatted CLB-RESULT. At or below 8,000 characters, it inserts the full block. Above 8,000, it inserts only the overflow instruction; the full result remains visible and copyable in the Side Panel. The **Копировать следующую часть** button copies one sequential part per click. Part 1 contains the overflow instruction, its `CLBPC-OUTPUT-PART | 1/N` header, and the first payload fragment. Later parts contain only their numbered headers and payload fragments. Each complete copied message (including headers/instruction) is limited to 8,000 Unicode code points; payload fragments are sized to leave room for that overhead. The user replaces the initial composer instruction with copied part 1 (do not duplicate the instruction), then sends each part as a separate message in order. The assistant must acknowledge each part, request the next one, and MUST NOT analyze or summarize the output until all `N/N` parts have arrived. It must preserve part order and concatenate payload fragments exactly, including fragments that begin or end mid-line. The full result remains available in the Side Panel and can also be copied whole.
-6. The extension does not click Send or submit the message. The user reviews the prepared text and manually clicks **Send** if they want to share it with the assistant.
-7. The assistant interprets only a valid CLB-RESULT block as returned execution evidence. An overflow instruction or an individual `CLBPC-OUTPUT-PART` message is not, by itself, the complete execution output. The assistant must not pretend it has seen omitted data. It must collect all numbered parts, preserve their order, reconstruct the original CLB-RESULT payload by removing only the per-part prefix/header and joining the payload fragments, verify the matching result markers and JSON, and analyze only after the final part arrives.
+The original controls remain available:
+1. **Прочитать блоки** extracts and registers marked blocks but does not execute them.
+2. The per-block **Выполнить** action executes one registered block and inserts its result into the source conversation composer without sending.
 
+Two combined controls have also been added:
+1. **Прочитать и выполнить** reads/registers the current assistant response, then executes all unique eligible `NEW` / `ALREADY_SEEN` blocks sequentially. It combines the CLB-RESULT blocks and inserts them into the composer. It never clicks Send.
+2. **Прочитать, выполнить и отправить** performs the same read and sequential execution, then may send the combined result only when all safety conditions pass.
 
+### Source conversation and activity safeguards
+
+- Page Reader records the source Chrome tab ID, the explicit conversation ID from the ChatGPT `/c/<id>` URL, and a metadata-only fingerprint of rendered message nodes.
+- If the source tab is closed, no conversation ID is available, or a different conversation is open in the source tab, insertion and sending MUST stop. Do not offer a confirmation to override a different conversation.
+- Switching to another tab or window during Bash execution is harmless. Before touching the composer, CLB activates the original tab and its window, then verifies the same conversation ID. It checks the conversation identity again immediately before Send.
+- If the conversation ID is unchanged but message activity appeared after Page Reader ran, CLB asks the user whether to send the result into that still-open conversation. No cancels; the result remains in the Side Panel.
+- Existing text in the composer triggers a separate confirmation: **«Вы действительно хотите отправить еще и ваш текст?»** Yes appends the result after the existing text and sends the combined message. No cancels without changing or sending the draft; the result remains in the Side Panel.
+- If the composer changes while a confirmation is open, CLB asks again before proceeding.
+
+### Automatic-send eligibility and limits
+
+The third button may send only if every execution response is technically complete: outer status `COMPLETED`, decision `AUTO_ALLOW`, no outer error, `timed_out=false`, and an integer `exit_code`. A nonzero exit code is a normal completed shell result and MAY be sent so the assistant can analyze the error. A timeout, transport failure, or other technical failure MUST NOT be auto-sent.
+- Results larger than 8,000 Unicode code points MUST NOT be auto-sent. The established overflow instruction and Side Panel copy-parts workflow is used instead.
+- A session-scoped duplicate-send guard records block IDs before clicking Send. A block already auto-sent during the current browser session MUST NOT be auto-sent again by the combined workflow.
+- Existing manual controls are retained during testing. Do not tell the user that they have been removed.
+
+### Result delivery and oversized output
+
+For any result at or below 8,000 Unicode code points, the full CLB-RESULT block is eligible for composer insertion. Above 8,000, only the overflow instruction is inserted; the full result remains visible and copyable in the Side Panel. The **Копировать следующую часть** button copies one sequential part per click. Part 1 contains the overflow instruction, its `CLBPC-OUTPUT-PART | 1/N` header, and the first payload fragment. Later parts contain only their numbered headers and payload fragments. Each complete copied message (including headers/instruction) is limited to 8,000 Unicode code points. The user replaces the initial composer instruction with copied part 1, then sends each part as a separate message in order. The assistant MUST acknowledge each part, request the next one, and MUST NOT analyze until all parts have arrived. Preserve exact order and concatenate payload fragments exactly, including fragments that begin or end mid-line.
 
 ### Handling the 8,000-character composer threshold
 
 When the message contains only the CLBPC overflow instruction, the assistant has **not** received the terminal output and cannot inspect the Side Panel. It must not infer the command result, claim to have read the hidden output, or start diagnosing from absent data. Ask the user to click **Копировать следующую часть** in the Side Panel and send the numbered parts one at a time. Acknowledge each received part and ask for the next expected part. Do not analyze until all parts from `1/N` through `N/N` have arrived. Preserve the exact order and join the payload fragments without inserting or deleting characters; a part boundary may split a line or JSON string. After the final part, verify the matching `CLB-RESULT-BEGIN` / `CLB-RESULT-END` identifiers and parse the reconstructed JSON before interpreting it. If a part is missing, duplicated, or out of order, ask for the missing/correct part rather than guessing. The first copied part already includes the overflow instruction, so it replaces—not appends to—the original instruction in the composer.
 
-Never claim that the assistant can press Page Reader or Execute on the user's behalf. Automatic detection and execution are not implemented. Do not tell the user that the result was sent automatically; the user must press Send.
+Never claim that the assistant can press Page Reader, Execute, or either combined workflow on the user's behalf. The user must click the desired Side Panel action. Only the third combined action may click Send, and only under the safeguards above. Continuous page observation and autonomous block discovery are not implemented.
 
 ## What CLB does
 
@@ -181,9 +199,7 @@ The example is illustrative, not evidence that a command was executed.
     the content as a confirmed CLB execution result. Explain that the result
     could not be verified.
 
-The user reviews the prepared result in ChatGPT and decides whether to send
-it. Do not assume that inserting a result into the message composer means
-that the message has been sent.
+For the non-sending controls, the user reviews the prepared result and decides whether to send it. The guarded combined send control may submit only after the explicit user action and all safeguards above. Never assume that composer insertion alone means that a message has been sent.
 
 The normative result-format specification is maintained in
 [CLB Code Block Format](code-block-format.md), section 11.

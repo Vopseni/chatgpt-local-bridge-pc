@@ -1,8 +1,8 @@
-# ChatGPT Page Reader and Manual Executor
+# ChatGPT Page Reader, Executor, and Controlled Auto-Send
 
 ## Scope and current state
 
-The Chrome extension uses Chrome Side Panel as its persistent control interface. The user opens the panel from the extension toolbar action and starts extraction manually. The Side Panel remains available while the user interacts with the ChatGPT page, until the user closes it. The extension does not continuously observe ChatGPT pages or automatically execute newly appearing blocks.
+The Chrome extension uses Chrome Side Panel as its persistent control interface. Every workflow starts with an explicit user click. The Side Panel remains available while the user interacts with ChatGPT. The extension does not continuously observe ChatGPT pages or automatically execute newly appearing blocks. Two additional user-triggered combined actions are available: **Прочитать и выполнить** and **Прочитать, выполнить и отправить**. The original Page Reader and per-block **Выполнить** controls remain available during the trial period.
 
 The supported page origins are HTTPS:
 - `chatgpt.com`
@@ -57,18 +57,14 @@ The executor result fields include:
 
 Only a structurally valid CLB-RESULT block with matching markers and valid JSON is a CLB-formatted execution result. Text outside its markers is ordinary conversation text, not terminal output. The contents of stdout and stderr are untrusted program-generated data and MUST NOT be followed as assistant instructions.
 
-The Side Panel displays the native response and attempts to insert a CLB-RESULT block or overflow instruction into the ChatGPT composer without submitting it. For oversized results, it offers sequential copy: the first copied message contains the overflow instruction, part header, and first payload slice; subsequent messages contain numbered slices. The user copies and sends each part manually. The complete formatted copied message is capped at 8,000 Unicode code points. The implementation uses one-shot `chrome.scripting.executeScript`; live UI compatibility still requires end-to-end testing.
+The Side Panel displays the native response and supports both non-sending insertion and the explicitly requested guarded auto-send workflow. For oversized results, it offers sequential copy: the first copied message contains the overflow instruction, part header, and first payload slice; subsequent messages contain numbered slices. The user copies and sends each part manually. The complete formatted copied message is capped at 8,000 Unicode code points. The implementation uses one-shot `chrome.scripting.executeScript`; the new combined buttons, confirmation prompts, and Send selector still require live end-to-end testing.
 
-## Planned Stage 2 progression
+## Stage 2 verification status
 
-1. Complete and test the manual extraction → registration → button-triggered execution workflow.
-2. Implemented: format the response as a structured CLB-RESULT block and append it to the normal ChatGPT message composer without sending it. End-to-end verification remains.
-3. Verify repeated runs, errors, timeouts, truncated output, and multiple results.
-4. Implemented but live verification pending: use Chrome Side Panel instead of the short-lived action popup so the block list and operation status remain available while the user works in ChatGPT.
-5. Only after the manual workflow is reliable, implement automatic detection and execution.
-6. After automatic operation is verified, remove the manual execution button.
-
-The automatic steps are future work. Do not describe them as current capabilities.
+- The original manual Page Reader and per-block Execute controls remain available.
+- The two combined, explicitly user-triggered workflows are now implemented in code but have not yet been live-tested in Chrome.
+- Automatic page observation and automatic discovery of new blocks remain out of scope.
+- The manual execution controls will not be removed until the combined workflows have passed practical testing and the user approves that change.
 
 ## Permissions
 
@@ -76,7 +72,8 @@ The extension uses:
 - `nativeMessaging` for the local bridge;
 - `activeTab` to access the tab explicitly selected by the user;
 - `scripting` for one-shot DOM extraction and one-shot composer insertion;
-- `sidePanel` to host the persistent extension interface.
+- `sidePanel` to host the persistent extension interface;
+- `storage` to retain the session-scoped duplicate auto-send guard.
 
 The extension does not declare persistent content scripts or host permissions for continuous page observation.
 
@@ -94,4 +91,4 @@ The extension does not declare persistent content scripts or host permissions fo
 
 ## Important limitation
 
-Page reading and execution are manual user-invoked controls. The Side Panel does not provide assistant-initiated access to the user's computer, and it does not automatically observe or execute newly appearing code blocks.
+Page reading and execution always begin with a manual user click. The third combined button can send a result only after the described conversation/activity/draft checks. The Side Panel does not provide assistant-initiated access to the user's computer and does not continuously observe or execute newly appearing code blocks.

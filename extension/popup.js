@@ -23,7 +23,15 @@ function createClbResultBlock(response) {
 
 // This function is serialized into the ChatGPT tab. It only edits the composer;
 // it deliberately does not submit the form or activate the Send button.
-function insertTextIntoChatGPTComposer(resultText) {
+function insertTextIntoChatGPTComposer(resultText, expectedConversationKey) {
+  const conversationMatch = location.pathname.match(/\/c\/([^/]+)/);
+  const currentConversationKey = conversationMatch
+    ? "conversation:" + decodeURIComponent(conversationMatch[1])
+    : null;
+  if (!expectedConversationKey || currentConversationKey !== expectedConversationKey) {
+    return { inserted: false, reason: "Исходный разговор изменился непосредственно перед вставкой" };
+  }
+
   const selectors = [
     "#prompt-textarea",
     '[data-testid="prompt-textarea"]',
@@ -204,7 +212,7 @@ async function insertResultIntoChatGPTComposer(tabId, resultBlock) {
   const injected = await chrome.scripting.executeScript({
     target: { tabId },
     func: insertTextIntoChatGPTComposer,
-    args: [resultBlock]
+    args: [resultBlock, sourceTabContext?.conversationKey]
   });
   const outcome = injected?.[0]?.result;
   if (!outcome?.inserted || outcome.verified !== true) {
@@ -213,7 +221,14 @@ async function insertResultIntoChatGPTComposer(tabId, resultBlock) {
   }
   return outcome;
 }
-function inspectChatGPTComposerInPage() {
+function inspectChatGPTComposerInPage(expectedConversationKey) {
+  const conversationMatch = location.pathname.match(/\/c\/([^/]+)/);
+  const currentConversationKey = conversationMatch
+    ? "conversation:" + decodeURIComponent(conversationMatch[1])
+    : null;
+  if (!expectedConversationKey || currentConversationKey !== expectedConversationKey) {
+    return { found: false, hasText: false, textLength: 0, reason: "Исходный разговор изменился" };
+  }
   const selectors = [
     "#prompt-textarea",
     '[data-testid="prompt-textarea"]',
@@ -245,7 +260,14 @@ function inspectChatGPTComposerInPage() {
   };
 }
 
-function clickChatGPTSendButtonInPage(expectedResultText) {
+function clickChatGPTSendButtonInPage(expectedResultText, expectedConversationKey) {
+  const conversationMatch = location.pathname.match(/\/c\/([^/]+)/);
+  const currentConversationKey = conversationMatch
+    ? "conversation:" + decodeURIComponent(conversationMatch[1])
+    : null;
+  if (!expectedConversationKey || currentConversationKey !== expectedConversationKey) {
+    return { sent: false, reason: "Исходный разговор изменился непосредственно перед отправкой" };
+  }
   const selectors = [
     'button[data-testid="send-button"]',
     'button[aria-label="Send prompt"]',
@@ -283,21 +305,22 @@ function clickChatGPTSendButtonInPage(expectedResultText) {
   return { sent: true };
 }
 
-async function inspectComposer(tabId) {
+async function inspectComposer(tabId, conversationKey) {
   const injected = await chrome.scripting.executeScript({
     target: { tabId },
-    func: inspectChatGPTComposerInPage
+    func: inspectChatGPTComposerInPage,
+    args: [conversationKey]
   });
   const outcome = injected?.[0]?.result;
   if (!outcome?.found) throw new Error("Поле ввода сообщения ChatGPT не найдено");
   return outcome;
 }
 
-async function clickSend(tabId, resultText) {
+async function clickSend(tabId, resultText, conversationKey) {
   const injected = await chrome.scripting.executeScript({
     target: { tabId },
     func: clickChatGPTSendButtonInPage,
-    args: [resultText]
+    args: [resultText, conversationKey]
   });
   const outcome = injected?.[0]?.result;
   if (!outcome?.sent) throw new Error(outcome?.reason || "Не удалось подтвердить отправку");
@@ -362,7 +385,7 @@ async function insertAndMaybeSendResult(resultText, autoSend, blockIds) {
       approvedActivityFingerprint = sourceCheck.activityFingerprint;
     }
 
-    composerSnapshot = await inspectComposer(sourceCheck.tabId);
+    composerSnapshot = await inspectComposer(sourceCheck.tabId, sourceTabContext.conversationKey);
     if (composerSnapshot.hasText) {
       const approved = await askForConfirmation(
         "Вы действительно хотите отправить еще и ваш текст? При подтверждении результат будет добавлен после него."
@@ -386,7 +409,7 @@ async function insertAndMaybeSendResult(resultText, autoSend, blockIds) {
       }
       approvedActivityFingerprint = finalCheck.activityFingerprint;
     }
-    const latestComposer = await inspectComposer(finalCheck.tabId);
+    const latestComposer = await inspectComposer(finalCheck.tabId, sourceTabContext.conversationKey);
     if (composerSnapshot && latestComposer.textFingerprint !== composerSnapshot.textFingerprint) {
       const approved = await askForConfirmation(
         "Поле ввода изменилось после предыдущей проверки. Вы действительно хотите отправить весь текущий текст вместе с результатом?"
@@ -415,7 +438,7 @@ async function insertAndMaybeSendResult(resultText, autoSend, blockIds) {
   // Persist the guard before clicking Send: if the UI action succeeds but its
   // response is lost, the same block cannot be auto-sent again this session.
   await rememberAutoSentBlockIds(blockIds);
-  await clickSend(sendCheck.tabId, resultText);
+  await clickSend(sendCheck.tabId, resultText, sourceTabContext.conversationKey);
   statusElement.textContent = "Кнопка Send нажата в исходном разговоре.";
 }
 

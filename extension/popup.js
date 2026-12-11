@@ -115,18 +115,76 @@ function insertTextIntoChatGPTComposer(resultText) {
   };
 }
 
-async function getActiveChatGPTTab() {
-  const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-  if (!tab?.id || !tab.url) {
-    throw new Error("Не удалось определить активную вкладку ChatGPT");
-  }
-
-  const parsedUrl = new URL(tab.url);
+function getConversationKeyFromUrl(url) {
+  const parsedUrl = new URL(url);
   const allowedHosts = new Set(["chatgpt.com", "chat.openai.com"]);
   if (parsedUrl.protocol !== "https:" || !allowedHosts.has(parsedUrl.hostname)) {
-    throw new Error("Перед выполнением открой нужный разговор на chatgpt.com или chat.openai.com");
+    throw new Error("Исходная вкладка больше не открывает ChatGPT");
   }
-  return { id: tab.id, url: tab.url };
+  const match = parsedUrl.pathname.match(/\\/c\\/([^/]+)/);
+  return match
+    ? "conversation:" + decodeURIComponent(match[1])
+    : "path:" + (parsedUrl.pathname.replace(/\\/+$/, "") || "/");
+}
+
+// Runs inside the original ChatGPT tab. It returns identifiers and lengths only,
+// never conversation text.
+function readConversationSnapshotInPage() {
+  const match = location.pathname.match(/\\/c\\/([^/]+)/);
+  const conversationKey = match
+    ? "conversation:" + decodeURIComponent(match[1])
+    : "path:" + (location.pathname.replace(/\\/+$/, "") || "/");
+  const nodes = Array.from(document.querySelectorAll(
+    '[data-testid^="conversation-turn-"], [data-message-id]'
+  ));
+  const activity = nodes.map((element) => [
+    element.getAttribute("data-testid") || "",
+    element.getAttribute("data-message-id") || "",
+    element.getAttribute("data-turn") || "",
+    element.getAttribute("data-message-author-role") || "",
+    (element.innerText || element.textContent || "").length
+  ]);
+  return { conversationKey, activityFingerprint: JSON.stringify(activity) };
+}
+
+async function ensureSourceTabActive() {
+  if (!sourceTabContext || !Number.isInteger(sourceTabContext.tabId)) {
+    throw new Error("Сначала выполни «Прочитать блоки» в нужном разговоре");
+  }
+
+  let tab;
+  try {
+    tab = await chrome.tabs.get(sourceTabContext.tabId);
+  } catch (_) {
+    throw new Error("Исходная вкладка ChatGPT закрыта. Отправка и вставка остановлены.");
+  }
+  if (!tab?.url || getConversationKeyFromUrl(tab.url) !== sourceTabContext.conversationKey) {
+    throw new Error("В исходной вкладке открыт другой разговор. Вставка и отправка остановлены.");
+  }
+
+  if (Number.isInteger(tab.windowId)) {
+    await chrome.windows.update(tab.windowId, { focused: true });
+  }
+  await chrome.tabs.update(sourceTabContext.tabId, { active: true });
+
+  tab = await chrome.tabs.get(sourceTabContext.tabId);
+  if (!tab?.url || getConversationKeyFromUrl(tab.url) !== sourceTabContext.conversationKey) {
+    throw new Error("Исходный разговор изменился. Вставка и отправка остановлены.");
+  }
+
+  const injected = await chrome.scripting.executeScript({
+    target: { tabId: sourceTabContext.tabId },
+    func: readConversationSnapshotInPage
+  });
+  const snapshot = injected?.[0]?.result;
+  if (!snapshot || snapshot.conversationKey !== sourceTabContext.conversationKey) {
+    throw new Error("Не удалось подтвердить исходный разговор. Вставка и отправка остановлены.");
+  }
+  return {
+    tabId: sourceTabContext.tabId,
+    activityChanged: snapshot.activityFingerprint !== sourceTabContext.activityFingerprint,
+    activityFingerprint: snapshot.activityFingerprint
+  };
 }
 
 async function insertResultIntoChatGPTComposer(tabId, resultBlock) {
@@ -157,6 +215,7 @@ const copyNextPartButton = document.getElementById("copy-next-part");
 const partsProgressElement = document.getElementById("parts-progress");
 let resultParts = [];
 let nextResultPartIndex = 0;
+let sourceTabContext = null;
 const blocksPanelElement = document.getElementById("blocks-panel");
 const blocksListElement = document.getElementById("blocks-list");
 const actionButtons = [pingButton, systemStatusButton, pageReaderButton];
@@ -496,6 +555,20 @@ function extractMarkedBlocksFromPage() {
   };
   const markerIds = markedCodeBlocks.map(getMarkerId);
   const selectedMarkerIds = selectedGroup ? selectedGroup.elements.map(getMarkerId) : [];
+  const conversationMatch = location.pathname.match(/\\/c\\/([^/]+)/);
+  const conversationKey = conversationMatch
+    ? "conversation:" + decodeURIComponent(conversationMatch[1])
+    : "path:" + (location.pathname.replace(/\\/+$/, "") || "/");
+  const activityNodes = Array.from(document.querySelectorAll(
+    '[data-testid^="conversation-turn-"], [data-message-id]'
+  ));
+  const activityFingerprint = JSON.stringify(activityNodes.map((element) => [
+    element.getAttribute("data-testid") || "",
+    element.getAttribute("data-message-id") || "",
+    element.getAttribute("data-turn") || "",
+    element.getAttribute("data-message-author-role") || "",
+    (element.innerText || element.textContent || "").length
+  ]));
   const domChains = ancestorPaths.map((path) => path.map((element) => {
     const description = describeElement(element);
     description.childElementCount = element.childElementCount;
@@ -551,6 +624,7 @@ function extractMarkedBlocksFromPage() {
 
   return {
     pageText,
+    conversation: { conversationKey, activityFingerprint },
     diagnostics: {
       assistantMessages: document.querySelectorAll('[data-message-author-role="assistant"]').length,
       assistantCodeBlocks: candidateCodeBlocks.length,
@@ -624,9 +698,13 @@ async function executeCodeBlock(blockId) {
   updateCopyButton();
 
   try {
-    // Capture the intended ChatGPT tab before execution. The active tab may
-    // change while the WSL command is running.
-    const targetTab = await getActiveChatGPTTab();
+    // The source tab and conversation were captured by Page Reader. The user
+    // may switch tabs while Bash runs; we return to the original tab only
+    // immediately before touching its composer.
+    if (!sourceTabContext) {
+      throw new Error("Сначала выполни «Прочитать блоки» в нужном разговоре");
+    }
+    const targetTab = { id: sourceTabContext.tabId };
     const request = createRequest(
       "EXECUTE_CODE_BLOCK",
       {},
@@ -668,7 +746,8 @@ async function executeCodeBlock(blockId) {
       : resultBlock;
 
     try {
-      const insertion = await insertResultIntoChatGPTComposer(targetTab.id, composerText);
+      const sourceCheck = await ensureSourceTabActive();
+      const insertion = await insertResultIntoChatGPTComposer(sourceCheck.tabId, composerText);
       if (exceedsComposerLimit) {
         statusElement.textContent += " — вывод превышает 8 000 символов (" +
           resultCharacterCount + "); в поле сообщения вставлена инструкция, полный результат оставлен в Side Panel";
@@ -694,6 +773,7 @@ async function runPageReader() {
   setActionButtonsDisabled(true);
   blocksListElement.replaceChildren();
   blocksPanelElement.hidden = true;
+  sourceTabContext = null;
   statusElement.textContent = "Page Reader: проверка вкладки…";
   resultElement.textContent = "";
   resultParts = [];
@@ -718,6 +798,8 @@ async function runPageReader() {
     });
     const extraction = injected?.[0]?.result;
     if (!extraction || typeof extraction.pageText !== "string" ||
+        !extraction.conversation || typeof extraction.conversation.conversationKey !== "string" ||
+        typeof extraction.conversation.activityFingerprint !== "string" ||
         !extraction.diagnostics || typeof extraction.diagnostics !== "object") {
       throw new Error("Не удалось получить результаты диагностики DOM");
     }
@@ -743,6 +825,11 @@ async function runPageReader() {
     }
 
     const result = response.result || {};
+    sourceTabContext = {
+      tabId: tab.id,
+      conversationKey: extraction.conversation.conversationKey,
+      activityFingerprint: extraction.conversation.activityFingerprint
+    };
     renderCodeBlocks(result.statuses);
     statusElement.textContent = "Page Reader: CLB обработал " + (result.count ?? 0) + " блок(ов)";
     // Deliberately show metadata only; never echo code into the popup.

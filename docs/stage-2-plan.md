@@ -1,7 +1,7 @@
 # Stage 2 — ChatGPT Page Integration and Local Execution
 
 **Project:** ChatGPT Local Bridge PC (CLB PC)  
-**Status:** Controlled manual workflow is implemented and practically verified: persistent Side Panel, Page Reader extraction, manual execution, CLB-RESULT insertion into the editable composer without auto-send, and sequential oversized-result copying. The executor's 64 KiB per-stream cap was exercised with a ~47 KB stdout test; exact boundary testing is intentionally deferred. Automatic detection/insertion/execution remains future work.  
+**Status:** The controlled manual workflow is implemented and practically verified. Two additional user-triggered combined workflows have now been added to the extension: read + execute + insert, and read + execute + guarded auto-send. The new combined flows are committed but **not yet live-tested in Chrome**. Automatic page observation remains out of scope. The executor's 64 KiB per-stream cap was exercised with a ~47 KB stdout test; exact boundary testing is intentionally deferred.  
 **Started:** 2026-12-04  
 **Prerequisite:** [Stage 1 completion](stage-1-completion.md)
 
@@ -16,7 +16,15 @@ Provide a usable workflow between ChatGPT and the local WSL executor through the
 - One-shot Page Reader extraction from eligible assistant messages on supported ChatGPT HTTPS origins.
 - Backend parsing and registration of marked CLB-CODE blocks.
 - Persistent block registry with fingerprints, sequence numbers, and duplicate/conflict detection.
-- Manual **Выполнить** button for eligible registered blocks.
+- Manual **Выполнить** button for eligible registered blocks (retained).
+- Combined **Прочитать и выполнить** action: reads/registers the current assistant response and executes unique eligible blocks sequentially, then inserts combined CLB-RESULT output without sending.
+- Combined **Прочитать, выполнить и отправить** action: uses the same sequential execution but may send only after conversation identity, activity, composer draft, technical-result, size, and duplicate-send guards pass.
+- Page Reader records the source tab ID, explicit ChatGPT `/c/<id>` conversation identity, and metadata-only activity fingerprint. If the conversation identity is unavailable or changes, insertion/sending fails closed.
+- The extension returns focus to the source tab/window before composer insertion and checks the same conversation again immediately before Send.
+- If new activity appeared in the same conversation since Page Reader, the user must confirm before proceeding. Existing composer text triggers a separate Yes/No confirmation; No leaves the draft unchanged.
+- Auto-send requires every execution to return `COMPLETED` / `AUTO_ALLOW`, no outer error, no timeout, and an integer exit code. Nonzero exit codes remain eligible for sending; timeout and technical failures are not.
+- Results over 8,000 Unicode code points are never auto-sent; the established overflow-instruction and sequential copy-parts workflow remains in place.
+- A session-scoped `chrome.storage.session` guard prevents automatic re-sending of a block ID in the same browser session.
 - `EXECUTE_CODE_BLOCK` retrieves the stored source, checks it against the registered block, and invokes the Bash executor.
 - Executor response includes stdout, stderr, exit code, timeout state, truncation flags, and duration. Each stream is capped independently at 64 KiB (65,536 bytes).
 - Side Panel displays the full returned native response. Composer insertion uses an 8,000-character threshold: at or below the threshold, the full structured CLB-RESULT is inserted; above it, an overflow instruction is inserted and the full result remains available in the Side Panel. The user can copy sequential numbered parts; each complete message (including instruction/header) is at most 8,000 Unicode code points. Nothing is submitted automatically.
@@ -65,15 +73,23 @@ The normative result format and assistant interpretation rules are in [CLB Code 
 - broader ChatGPT composer DOM variants and multiple simultaneous result blocks;
 - full malformed-result adversarial test matrix.
 
-### 4. Move to automatic operation
+### 4. Controlled combined workflows — implemented, testing pending
 
-The manual workflow is now accepted as the current checkpoint. In a separate subsequent work session, and only after the user is ready:
-- implement automatic detection of eligible marked blocks;
-- implement the agreed automatic processing/execution flow;
-- verify that duplicate observations do not cause unintended repeated execution;
-- remove the manual execution button only after the automatic workflow is confirmed reliable.
+The following two explicit user actions have been added alongside the existing controls:
+- **Прочитать и выполнить** — read/register the current response, execute eligible blocks sequentially, and insert the combined result without sending.
+- **Прочитать, выполнить и отправить** — same flow, with guarded Send behavior. A changed conversation ID stops insertion/sending. New activity in the same conversation and existing composer text each require confirmation. Timeout/technical failures and oversized results are not auto-sent. A session-scoped block-ID guard prevents duplicate automatic sends.
 
-Automatic detection, automatic execution, and removal of the button are not current capabilities.
+Next steps:
+1. Pull/reload the extension and verify syntax/runtime behavior.
+2. Test same-conversation activity confirmation (Yes and No).
+3. Test changed conversation and closed source tab (must stop with no insertion/send).
+4. Test switching tabs/windows during execution (must return to source tab).
+5. Test existing composer text (Yes appends and sends; No leaves draft untouched).
+6. Test nonzero exit code (send allowed), timeout/technical failure (no send), and >8,000-character output (no auto-send).
+7. Test duplicate-send guard.
+8. Keep all existing manual controls until the user accepts the new workflows.
+
+Continuous page observation and automatic discovery remain out of scope.
 
 ## Browser and transport architecture
 

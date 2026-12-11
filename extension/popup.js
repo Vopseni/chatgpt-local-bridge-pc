@@ -159,11 +159,18 @@ function readConversationSnapshotInPage() {
       (form || element).remove();
     });
   }
+  const conversationText = mainClone?.textContent || "";
+  let conversationHash = 2166136261;
+  for (let index = 0; index < conversationText.length; index += 1) {
+    conversationHash ^= conversationText.charCodeAt(index);
+    conversationHash = Math.imul(conversationHash, 16777619);
+  }
   return {
     conversationKey,
     activityFingerprint: JSON.stringify({
       nodes: activity,
-      conversationTextLength: (mainClone?.textContent || "").length
+      conversationTextLength: conversationText.length,
+      conversationTextHash: (conversationHash >>> 0).toString(16)
     })
   };
 }
@@ -828,9 +835,16 @@ function extractMarkedBlocksFromPage() {
       (form || element).remove();
     });
   }
+  const conversationText = mainClone?.textContent || "";
+  let conversationHash = 2166136261;
+  for (let index = 0; index < conversationText.length; index += 1) {
+    conversationHash ^= conversationText.charCodeAt(index);
+    conversationHash = Math.imul(conversationHash, 16777619);
+  }
   const activityFingerprint = JSON.stringify({
     nodes: activity,
-    conversationTextLength: (mainClone?.textContent || "").length
+    conversationTextLength: conversationText.length,
+    conversationTextHash: (conversationHash >>> 0).toString(16)
   });
   const domChains = ancestorPaths.map((path) => path.map((element) => {
     const description = describeElement(element);

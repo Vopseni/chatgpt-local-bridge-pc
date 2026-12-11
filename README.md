@@ -33,7 +33,7 @@
 
 The Side Panel displays the complete returned response as JSON. The extension counts Unicode code points in the formatted result: up to and including 8,000 characters, it inserts the complete `CLB-RESULT` into the ChatGPT composer; above 8,000, it inserts an instruction and provides sequential copy-part controls. Each copied part, including its header/instruction, is no longer than 8,000 characters. Oversized results are never auto-sent; the user sends their copied parts manually. The third combined control may click Send for a normal-sized result only after the conversation, activity, draft, technical-result, and duplicate-send safeguards pass. The click itself is reported as a button action; delivery remains subject to ChatGPT's UI behavior.
 
-The original manual workflow has been exercised end to end, including a 400-line stdout test with no truncation. The two combined controls are now implemented in the development branch but have not yet been live-tested in Chrome. Continuous automatic detection remains out of scope.
+The original manual workflow has been exercised end to end, including a 400-line stdout test with no truncation. The two combined controls have passed their initial live Chrome tests: the non-sending control inserted an editable result without submitting, and the guarded send control automatically submitted a successful small-result test without a manual Send click. This verifies the basic success path, not every confirmation or failure safeguard; see [Stage 2 plan](docs/stage-2-plan.md) for remaining tests. Continuous automatic detection remains out of scope.
 
 ## CLB formats and assistant setup
 
@@ -48,7 +48,7 @@ Execution results use independent `CLB-RESULT-BEGIN` / `CLB-RESULT-END` markers 
 ## Not implemented or not yet verified
 
 - Continuous automatic marked-block detection and execution without a manual Side Panel action.
-- Live end-to-end verification of the newly added combined execution and guarded auto-send controls.
+- Live verification of all combined-workflow edge cases and safeguards (same-conversation activity, existing draft confirmations, changed/closed source tab, nonzero exit, timeout/technical error, oversized result, and duplicate-send guard).
 - Removal of the original manual controls; they remain until the user accepts the new workflows after testing.
 - Successful installation and portability validation on a clean second Windows machine.
 - Production-level security review and hardening.

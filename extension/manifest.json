@@ -10,7 +10,8 @@
     "activeTab",
     "tabs",
     "scripting",
-    "sidePanel"
+    "sidePanel",
+    "storage"
   ],
   "host_permissions": [
     "https://chatgpt.com/*",

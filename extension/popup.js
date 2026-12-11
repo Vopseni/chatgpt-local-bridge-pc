@@ -357,17 +357,6 @@ function resolveConfirmation(approved) {
   resolve(approved);
 }
 
-async function getAutoSentBlockIds() {
-  const stored = await chrome.storage.session.get(AUTO_SENT_BLOCKS_KEY);
-  return new Set(Array.isArray(stored[AUTO_SENT_BLOCKS_KEY]) ? stored[AUTO_SENT_BLOCKS_KEY] : []);
-}
-
-async function rememberAutoSentBlockIds(blockIds) {
-  const sent = await getAutoSentBlockIds();
-  blockIds.forEach((id) => sent.add(id));
-  await chrome.storage.session.set({ [AUTO_SENT_BLOCKS_KEY]: Array.from(sent) });
-}
-
 async function insertAndMaybeSendResult(resultText, autoSend, blockIds) {
   const tooLarge = Array.from(resultText).length > COMPOSER_INSERTION_MAX_CHARS;
   if (tooLarge) {
@@ -381,8 +370,7 @@ async function insertAndMaybeSendResult(resultText, autoSend, blockIds) {
 
   let composerSnapshot = null;
   if (autoSend && !tooLarge) {
-    const sentIds = await getAutoSentBlockIds();
-    if (blockIds.some((id) => sentIds.has(id))) {
+    if (await ClbAutoSendGuard.hasAny(blockIds)) {
       statusElement.textContent = "Автоотправка остановлена: один из блоков уже отправлялся в этом сеансе. Результат оставлен в Side Panel.";
       return;
     }
@@ -443,14 +431,13 @@ async function insertAndMaybeSendResult(resultText, autoSend, blockIds) {
 
   // Re-check conversation identity immediately before the irreversible action.
   const sendCheck = await ensureSourceTabActive();
-  const sentIds = await getAutoSentBlockIds();
-  if (blockIds.some((id) => sentIds.has(id))) {
+  // Atomically reserve the block IDs before clicking Send. A concurrent or
+  // repeated call in this Side Panel instance is rejected; session storage
+  // preserves the reservation across Side Panel reloads.
+  if (!(await ClbAutoSendGuard.claim(blockIds))) {
     statusElement.textContent = "Отправка остановлена защитой от повторной отправки.";
     return;
   }
-  // Persist the guard before clicking Send: if the UI action succeeds but its
-  // response is lost, the same block cannot be auto-sent again this session.
-  await rememberAutoSentBlockIds(blockIds);
   await clickSend(sendCheck.tabId, resultText, sourceTabContext.conversationKey);
   statusElement.textContent = "Кнопка Send нажата в исходном разговоре.";
 }

@@ -110,7 +110,7 @@ Never claim that the assistant can press Page Reader, Execute, or either combine
 
 ## What CLB does
 
-The user explicitly invokes Page Reader. It extracts eligible marked code elements present in the active ChatGPT page DOM and submits them to the local CLB backend. Older conversation messages that are not currently loaded into the DOM are not automatically retrieved; the user can scroll to load the relevant conversation region and invoke Page Reader again.
+The user explicitly invokes **Прочитать блоки** or one of the combined Side Panel workflows. Page Reader extracts eligible marked code elements present in the source ChatGPT page DOM and submits them to the local CLB backend. Older conversation messages that are not currently loaded into the DOM are not automatically retrieved; the user can scroll to load the relevant conversation region and invoke the desired Side Panel action again.
 
 The backend parses and validates block structure, stores the source for the explicit execution workflow, and consults a persistent metadata registry. Typical statuses are:
 

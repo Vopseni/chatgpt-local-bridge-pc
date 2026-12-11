@@ -1,6 +1,6 @@
 (function (root) {
   "use strict";
-  const STORAGE_KEY = AUTO_SENT_BLOCKS_KEY;
+  const STORAGE_KEY = "clbpc_auto_sent_block_ids";
   const pending = new Set();
 
   async function readStored() {

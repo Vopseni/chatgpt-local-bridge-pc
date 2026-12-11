@@ -142,13 +142,7 @@ function readConversationSnapshotInPage() {
     element.getAttribute("data-message-author-role") || "",
     (element.innerText || element.textContent || "").length
   ]);
-  return {
-    conversationKey,
-    activityFingerprint: JSON.stringify({
-      nodes: activity,
-      mainTextLength: (document.querySelector("main")?.innerText || "").length
-    })
-  };
+  return { conversationKey, activityFingerprint: JSON.stringify(activity) };
 }
 
 async function ensureSourceTabActive() {
@@ -788,16 +782,13 @@ function extractMarkedBlocksFromPage() {
   const activityNodes = Array.from(document.querySelectorAll(
     '[data-testid^="conversation-turn-"], [data-message-id]'
   ));
-  const activityFingerprint = JSON.stringify({
-    nodes: activityNodes.map((element) => [
-      element.getAttribute("data-testid") || "",
-      element.getAttribute("data-message-id") || "",
-      element.getAttribute("data-turn") || "",
-      element.getAttribute("data-message-author-role") || "",
-      (element.innerText || element.textContent || "").length
-    ]),
-    mainTextLength: (document.querySelector("main")?.innerText || "").length
-  });
+  const activityFingerprint = JSON.stringify(activityNodes.map((element) => [
+    element.getAttribute("data-testid") || "",
+    element.getAttribute("data-message-id") || "",
+    element.getAttribute("data-turn") || "",
+    element.getAttribute("data-message-author-role") || "",
+    (element.innerText || element.textContent || "").length
+  ]));
   const domChains = ancestorPaths.map((path) => path.map((element) => {
     const description = describeElement(element);
     description.childElementCount = element.childElementCount;

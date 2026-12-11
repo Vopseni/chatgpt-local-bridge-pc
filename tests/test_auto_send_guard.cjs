@@ -9,7 +9,7 @@ const path = require("node:path");
 const source = fs.readFileSync(path.join(__dirname, "../extension/auto-send-guard.js"), "utf8");
 
 function createGuardHarness(initial = []) {
-  const data = { clbpcAutoSentBlockIds: [...initial] };
+  const data = { clbpc_auto_sent_block_ids: [...initial] };
   const chrome = {
     storage: {
       session: {
@@ -27,9 +27,9 @@ function createGuardHarness(initial = []) {
 test("first claim succeeds and persists IDs for a fresh Side Panel instance", async () => {
   const first = createGuardHarness();
   assert.equal(await first.guard.claim(["CLB-block-1"]), true);
-  assert.deepEqual(first.data.clbpcAutoSentBlockIds, ["CLB-block-1"]);
+  assert.deepEqual(first.data.clbpc_auto_sent_block_ids, ["CLB-block-1"]);
 
-  const afterReload = createGuardHarness(first.data.clbpcAutoSentBlockIds);
+  const afterReload = createGuardHarness(first.data.clbpc_auto_sent_block_ids);
   assert.equal(await afterReload.guard.hasAny(["CLB-block-1"]), true);
   assert.equal(await afterReload.guard.claim(["CLB-block-1"]), false);
 });
@@ -52,5 +52,5 @@ test("concurrent claims cannot both reserve the same block", async () => {
 test("a batch containing an already-sent block is rejected without adding new IDs", async () => {
   const { guard, data } = createGuardHarness(["CLB-block-4"]);
   assert.equal(await guard.claim(["CLB-block-4", "CLB-block-5"]), false);
-  assert.deepEqual(data.clbpcAutoSentBlockIds, ["CLB-block-4"]);
+  assert.deepEqual(data.clbpc_auto_sent_block_ids, ["CLB-block-4"]);
 });

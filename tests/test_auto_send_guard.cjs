@@ -1,0 +1,56 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const vm = require("node:vm");
+const path = require("node:path");
+
+const source = fs.readFileSync(path.join(__dirname, "../extension/auto-send-guard.js"), "utf8");
+
+function createGuardHarness(initial = []) {
+  const data = { clbpcAutoSentBlockIds: [...initial] };
+  const chrome = {
+    storage: {
+      session: {
+        async get(key) { return { [key]: [...(data[key] || [])] }; },
+        async set(values) { Object.assign(data, values); }
+      }
+    }
+  };
+  const context = { chrome, globalThis: null, Set, Array, Object };
+  context.globalThis = context;
+  vm.runInNewContext(source, context, { filename: "auto-send-guard.js" });
+  return { guard: context.ClbAutoSendGuard, data };
+}
+
+test("first claim succeeds and persists IDs for a fresh Side Panel instance", async () => {
+  const first = createGuardHarness();
+  assert.equal(await first.guard.claim(["CLB-block-1"]), true);
+  assert.deepEqual(first.data.clbpcAutoSentBlockIds, ["CLB-block-1"]);
+
+  const afterReload = createGuardHarness(first.data.clbpcAutoSentBlockIds);
+  assert.equal(await afterReload.guard.hasAny(["CLB-block-1"]), true);
+  assert.equal(await afterReload.guard.claim(["CLB-block-1"]), false);
+});
+
+test("repeated claim in the same instance is rejected", async () => {
+  const { guard } = createGuardHarness();
+  assert.equal(await guard.claim(["CLB-block-2"]), true);
+  assert.equal(await guard.claim(["CLB-block-2"]), false);
+});
+
+test("concurrent claims cannot both reserve the same block", async () => {
+  const { guard } = createGuardHarness();
+  const results = await Promise.all([
+    guard.claim(["CLB-block-3"]),
+    guard.claim(["CLB-block-3"])
+  ]);
+  assert.equal(results.filter(Boolean).length, 1);
+});
+
+test("a batch containing an already-sent block is rejected without adding new IDs", async () => {
+  const { guard, data } = createGuardHarness(["CLB-block-4"]);
+  assert.equal(await guard.claim(["CLB-block-4", "CLB-block-5"]), false);
+  assert.deepEqual(data.clbpcAutoSentBlockIds, ["CLB-block-4"]);
+});

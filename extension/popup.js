@@ -144,7 +144,13 @@ function readConversationSnapshotInPage() {
     element.getAttribute("data-message-author-role") || "",
     (element.innerText || element.textContent || "").length
   ]);
-  return { conversationKey, activityFingerprint: JSON.stringify(activity) };
+  return {
+    conversationKey,
+    activityFingerprint: JSON.stringify({
+      nodes: activity,
+      mainTextLength: (document.querySelector("main")?.innerText || "").length
+    })
+  };
 }
 
 async function ensureSourceTabActive() {
@@ -219,7 +225,17 @@ function inspectChatGPTComposerInPage() {
   if (!composer) return { found: false, hasText: false, textLength: 0 };
   const editable = composer.isContentEditable || composer.getAttribute("contenteditable") === "true";
   const text = editable ? (composer.innerText || composer.textContent || "") : String(composer.value || "");
-  return { found: true, hasText: Boolean(text.trim()), textLength: text.length };
+  let fingerprint = 2166136261;
+  for (let index = 0; index < text.length; index += 1) {
+    fingerprint ^= text.charCodeAt(index);
+    fingerprint = Math.imul(fingerprint, 16777619);
+  }
+  return {
+    found: true,
+    hasText: Boolean(text.trim()),
+    textLength: text.length,
+    textFingerprint: (fingerprint >>> 0).toString(16)
+  };
 }
 
 function clickChatGPTSendButtonInPage(expectedResultText) {
@@ -319,6 +335,7 @@ async function insertAndMaybeSendResult(resultText, autoSend, blockIds) {
   const sourceCheck = await ensureSourceTabActive();
   const composerText = tooLarge ? COMPOSER_OVERFLOW_INSTRUCTION : resultText;
 
+  let composerSnapshot = null;
   if (autoSend && !tooLarge) {
     const sentIds = await getAutoSentBlockIds();
     if (blockIds.some((id) => sentIds.has(id))) {
@@ -336,8 +353,8 @@ async function insertAndMaybeSendResult(resultText, autoSend, blockIds) {
       }
     }
 
-    const composer = await inspectComposer(sourceCheck.tabId);
-    if (composer.hasText) {
+    composerSnapshot = await inspectComposer(sourceCheck.tabId);
+    if (composerSnapshot.hasText) {
       const approved = await askForConfirmation(
         "Вы действительно хотите отправить еще и ваш текст? При подтверждении результат будет добавлен после него."
       );
@@ -349,6 +366,18 @@ async function insertAndMaybeSendResult(resultText, autoSend, blockIds) {
   }
 
   const finalCheck = await ensureSourceTabActive();
+  if (autoSend && !tooLarge) {
+    const latestComposer = await inspectComposer(finalCheck.tabId);
+    if (composerSnapshot && latestComposer.textFingerprint !== composerSnapshot.textFingerprint) {
+      const approved = await askForConfirmation(
+        "Поле ввода изменилось после предыдущей проверки. Вы действительно хотите отправить весь текущий текст вместе с результатом?"
+      );
+      if (!approved) {
+        statusElement.textContent = "Отправка отменена. Поле ввода не изменено; результат оставлен в Side Panel.";
+        return;
+      }
+    }
+  }
   const insertion = await insertResultIntoChatGPTComposer(finalCheck.tabId, composerText);
   if (!autoSend || tooLarge) {
     statusElement.textContent = tooLarge
@@ -742,13 +771,16 @@ function extractMarkedBlocksFromPage() {
   const activityNodes = Array.from(document.querySelectorAll(
     '[data-testid^="conversation-turn-"], [data-message-id]'
   ));
-  const activityFingerprint = JSON.stringify(activityNodes.map((element) => [
-    element.getAttribute("data-testid") || "",
-    element.getAttribute("data-message-id") || "",
-    element.getAttribute("data-turn") || "",
-    element.getAttribute("data-message-author-role") || "",
-    (element.innerText || element.textContent || "").length
-  ]));
+  const activityFingerprint = JSON.stringify({
+    nodes: activityNodes.map((element) => [
+      element.getAttribute("data-testid") || "",
+      element.getAttribute("data-message-id") || "",
+      element.getAttribute("data-turn") || "",
+      element.getAttribute("data-message-author-role") || "",
+      (element.innerText || element.textContent || "").length
+    ]),
+    mainTextLength: (document.querySelector("main")?.innerText || "").length
+  });
   const domChains = ancestorPaths.map((path) => path.map((element) => {
     const description = describeElement(element);
     description.childElementCount = element.childElementCount;

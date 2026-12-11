@@ -12,7 +12,7 @@ function createGuardHarness(initial = []) {
   const data = { clbpc_auto_sent_block_ids: [...initial] };
   const chrome = {
     storage: {
-      session: {
+      local: {
         async get(key) { return { [key]: [...(data[key] || [])] }; },
         async set(values) { Object.assign(data, values); }
       }
@@ -24,14 +24,14 @@ function createGuardHarness(initial = []) {
   return { guard: context.ClbAutoSendGuard, data };
 }
 
-test("first claim succeeds and persists IDs for a fresh Side Panel instance", async () => {
+test("first claim persists IDs across a simulated full browser restart", async () => {
   const first = createGuardHarness();
   assert.equal(await first.guard.claim(["CLB-block-1"]), true);
   assert.deepEqual(first.data.clbpc_auto_sent_block_ids, ["CLB-block-1"]);
 
-  const afterReload = createGuardHarness(first.data.clbpc_auto_sent_block_ids);
-  assert.equal(await afterReload.guard.hasAny(["CLB-block-1"]), true);
-  assert.equal(await afterReload.guard.claim(["CLB-block-1"]), false);
+  const afterBrowserRestart = createGuardHarness(first.data.clbpc_auto_sent_block_ids);
+  assert.equal(await afterBrowserRestart.guard.hasAny(["CLB-block-1"]), true);
+  assert.equal(await afterBrowserRestart.guard.claim(["CLB-block-1"]), false);
 });
 
 test("repeated claim in the same instance is rejected", async () => {

@@ -312,7 +312,7 @@ async function inspectComposer(tabId, conversationKey) {
     args: [conversationKey]
   });
   const outcome = injected?.[0]?.result;
-  if (!outcome?.found) throw new Error("Поле ввода сообщения ChatGPT не найдено");
+  if (!outcome?.found) throw new Error(outcome?.reason || "Поле ввода сообщения ChatGPT не найдено");
   return outcome;
 }
 

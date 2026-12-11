@@ -385,30 +385,39 @@ function inspectTransferStateInPage(expectedConversationKey, partMarker, acknowl
   const marker = normalize(partMarker);
   const acknowledgement = normalize(acknowledgementText);
   let acknowledgementAfterPart = false;
+  let userMessageCount = 0;
+  let assistantMessageCount = 0;
+  let markerMessageCount = 0;
+  let assistantMessagesAfterPart = 0;
+  let exactAcknowledgementMatch = false;
+  let fallbackMarkerFound = false;
   if (mainClone && marker && acknowledgement) {
-    // Anchor the hand-off to the actual user message containing this part,
-    // then look only at subsequent assistant messages. This avoids relying on
-    // arbitrary nested div/span ordering in ChatGPT's changing DOM.
     const userMessages = Array.from(mainClone.querySelectorAll(
       '[data-message-author-role="user"]'
     ));
+    const assistantMessages = Array.from(mainClone.querySelectorAll(
+      '[data-message-author-role="assistant"]'
+    ));
+    userMessageCount = userMessages.length;
+    assistantMessageCount = assistantMessages.length;
     const markerMessages = userMessages.filter((element) =>
       normalize(element.innerText || element.textContent).includes(marker)
     );
+    markerMessageCount = markerMessages.length;
     const markerMessage = markerMessages[markerMessages.length - 1];
 
     if (markerMessage) {
-      const assistantMessages = Array.from(mainClone.querySelectorAll(
-        '[data-message-author-role="assistant"]'
-      ));
-      acknowledgementAfterPart = assistantMessages.some((message) => {
-        if (!(markerMessage.compareDocumentPosition(message) & 4)) return false;
-        const messageText = normalize(message.innerText || message.textContent);
-        if (messageText === acknowledgement) return true;
-        return Array.from(message.querySelectorAll("p, div, span"))
-          .some((element) =>
-            normalize(element.innerText || element.textContent) === acknowledgement
-          );
+      const followingAssistantMessages = assistantMessages.filter((message) =>
+        Boolean(markerMessage.compareDocumentPosition(message) & 4)
+      );
+      assistantMessagesAfterPart = followingAssistantMessages.length;
+      acknowledgementAfterPart = followingAssistantMessages.some((message) => {
+        const candidates = [message, ...message.querySelectorAll("p, div, span")];
+        const matched = candidates.some((element) =>
+          normalize(element.innerText || element.textContent) === acknowledgement
+        );
+        if (matched) exactAcknowledgementMatch = true;
+        return matched;
       });
     } else {
       // Compatibility fallback for DOM variants without message-role attributes.
@@ -421,11 +430,13 @@ function inspectTransferStateInPage(expectedConversationKey, partMarker, acknowl
         (right.innerText || right.textContent || "").length
       );
       const markerNode = markerNodes[0];
+      fallbackMarkerFound = Boolean(markerNode);
       if (markerNode) {
         acknowledgementAfterPart = candidates.some((element) =>
           normalize(element.innerText || element.textContent) === acknowledgement &&
           Boolean(markerNode.compareDocumentPosition(element) & 4)
         );
+        exactAcknowledgementMatch = acknowledgementAfterPart;
       }
     }
   }
@@ -436,11 +447,14 @@ function inspectTransferStateInPage(expectedConversationKey, partMarker, acknowl
     'button[aria-label*="Stop response" i]',
     'button[aria-label*="Остановить" i]'
   ];
-  const generating = stopSelectors.some((selector) =>
-    Array.from(document.querySelectorAll(selector)).some((element) =>
-      element.getClientRects().length > 0 && !element.disabled
-    )
+  const stopButtonStates = stopSelectors.flatMap((selector) =>
+    Array.from(document.querySelectorAll(selector)).map((element) => ({
+      selector,
+      visible: element.getClientRects().length > 0,
+      disabled: Boolean(element.disabled)
+    }))
   );
+  const generating = stopButtonStates.some((state) => state.visible && !state.disabled);
 
   return {
     valid: true,
@@ -448,7 +462,17 @@ function inspectTransferStateInPage(expectedConversationKey, partMarker, acknowl
     activityFingerprint,
     acknowledgementAfterPart,
     generating,
-    visibleTextLength: visibleText.length
+    visibleTextLength: visibleText.length,
+    diagnostics: {
+      mainFound: Boolean(mainClone),
+      userMessageCount,
+      assistantMessageCount,
+      markerMessageCount,
+      assistantMessagesAfterPart,
+      exactAcknowledgementMatch,
+      fallbackMarkerFound,
+      stopButtonStates
+    }
   };
 }
 
@@ -475,16 +499,31 @@ async function inspectTransferState(tabId, partMarker) {
 
 async function waitForNextPartAcknowledgement(tabId, baselineState, part) {
   const deadline = Date.now() + 180_000;
+  let lastState = null;
   while (Date.now() < deadline) {
-    const state = await inspectTransferState(tabId, part.marker);
-    if (state.acknowledgementAfterPart && !state.generating) {
-      return state;
+    lastState = await inspectTransferState(tabId, part.marker);
+    if (lastState.acknowledgementAfterPart && !lastState.generating) {
+      return lastState;
     }
     await new Promise((resolve) => setTimeout(resolve, 1_000));
   }
+  const diagnostics = lastState?.diagnostics || {};
+  const reason = lastState?.acknowledgementAfterPart
+    ? "Подтверждение найдено, но индикатор генерации остаётся активным."
+    : "Подтверждение не найдено в DOM.";
   throw new Error(
-    "Не получено точное подтверждение «Жду следующую часть» после части " +
-    part.index + "/" + part.total + ". Следующие части не отправлены."
+    "Автоматическая передача остановлена после части " +
+    part.index + "/" + part.total + ": " + reason +
+    " Диагностика DOM (без текста сообщений): " + JSON.stringify({
+      mainFound: diagnostics.mainFound ?? false,
+      userMessageCount: diagnostics.userMessageCount ?? 0,
+      assistantMessageCount: diagnostics.assistantMessageCount ?? 0,
+      markerMessageCount: diagnostics.markerMessageCount ?? 0,
+      assistantMessagesAfterPart: diagnostics.assistantMessagesAfterPart ?? 0,
+      exactAcknowledgementMatch: diagnostics.exactAcknowledgementMatch ?? false,
+      fallbackMarkerFound: diagnostics.fallbackMarkerFound ?? false,
+      stopButtonStates: diagnostics.stopButtonStates ?? []
+    }) + ". Следующие части не отправлены."
   );
 }
 

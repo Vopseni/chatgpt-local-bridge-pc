@@ -1,7 +1,7 @@
 # Stage 2 — ChatGPT Page Integration and Local Execution
 
 **Project:** ChatGPT Local Bridge PC (CLB PC)  
-**Status:** The controlled manual workflow is implemented and practically verified. Two additional user-triggered combined workflows have now been added to the extension: read + execute + insert, and read + execute + guarded auto-send. The new combined flows are committed but **not yet live-tested in Chrome**. Automatic page observation remains out of scope. The executor's 64 KiB per-stream cap was exercised with a ~47 KB stdout test; exact boundary testing is intentionally deferred.  
+**Status:** The controlled manual workflow is implemented and practically verified. Both user-triggered combined workflows have passed their initial live Chrome tests: read + execute + insert, and read + execute + guarded auto-send. The basic auto-send success path is confirmed with a successful small-output command and no manual Send click. Broader confirmation/failure safeguards still require live tests. Automatic page observation remains out of scope. The executor's 64 KiB per-stream cap was exercised with a ~47 KB stdout test; exact boundary testing is intentionally deferred.  
 **Started:** 2026-12-04  
 **Prerequisite:** [Stage 1 completion](stage-1-completion.md)
 
@@ -53,7 +53,7 @@ The normative result format and assistant interpretation rules are in [CLB Code 
 
 ### 3. Verify the complete manual cycle
 
-**Live local tests (2026-12-10):** one valid marked block was extracted and registered, executed successfully, and its CLB-RESULT was automatically inserted into the composer. The user confirmed no manual copying was performed, edited the inserted result in the composer, and manually sent it. This verifies insertion and editability for those tests; automatic submission was not observed.
+**Live local tests (2026-12-10 and 2026-12-11):** the manual result-return path inserted a valid CLB-RESULT into the composer; the user confirmed it was editable and manually sent it. On 2026-12-11, the combined non-sending control was also verified to read, execute, and insert without submitting. The combined guarded-send control was then verified with a harmless command: it returned `COMPLETED`, `AUTO_ALLOW`, `exit_code: 0`, `timed_out: false`, and no truncation, and the user confirmed that CLB automatically sent the CLB-RESULT into the conversation without a manual Send click.
 
 **Real-world external-target test — Luckfox Pico (2026-12-09):** a marked Bash command was processed by CLBPC, executed in WSL, connected over SSH to the Luckfox Pico, collected diagnostic output, and returned a successful executor response (`COMPLETED`, `AUTO_ALLOW`, `exit_code: 0`). However, the CLB-RESULT was not inserted into the ChatGPT message composer in that Luckfox conversation. Therefore, this test verifies command transport, execution, SSH access, and result generation/return from the executor, but **does not verify successful composer insertion** for this run.
 
@@ -73,21 +73,25 @@ The normative result format and assistant interpretation rules are in [CLB Code 
 - broader ChatGPT composer DOM variants and multiple simultaneous result blocks;
 - full malformed-result adversarial test matrix.
 
-### 4. Controlled combined workflows — implemented, testing pending
+### 4. Controlled combined workflows — basic success paths live-verified; safeguard matrix pending
 
 The following two explicit user actions have been added alongside the existing controls:
 - **Прочитать и выполнить** — read/register the current response, execute eligible blocks sequentially, and insert the combined result without sending.
 - **Прочитать, выполнить и отправить** — same flow, with guarded Send behavior. A changed conversation ID stops insertion/sending. New activity in the same conversation and existing composer text each require confirmation. Timeout/technical failures and oversized results are not auto-sent. A session-scoped block-ID guard prevents duplicate automatic sends.
 
-Next steps:
-1. Pull/reload the extension and verify syntax/runtime behavior.
-2. Test same-conversation activity confirmation (Yes and No).
-3. Test changed conversation and closed source tab (must stop with no insertion/send).
-4. Test switching tabs/windows during execution (must return to source tab).
-5. Test existing composer text (Yes appends and sends; No leaves draft untouched).
-6. Test nonzero exit code (send allowed), timeout/technical failure (no send), and >8,000-character output (no auto-send).
-7. Test duplicate-send guard.
-8. Keep all existing manual controls until the user accepts the new workflows.
+Live verification completed on 2026-12-11:
+- **Прочитать и выполнить:** a harmless test block was read and executed; its result was inserted, and the user manually sent it.
+- **Прочитать, выполнить и отправить:** a harmless test block returned `COMPLETED` / `AUTO_ALLOW`, `exit_code: 0`, no timeout, and no truncation. The user confirmed the result appeared in the conversation automatically, without pressing Send manually.
+- The first auto-send attempt had stopped because the pre-send guard compared the complete formatted result text. The guard was corrected to check the unique CLB-RESULT UUID in the composer; the subsequent live test passed.
+
+Remaining live tests:
+1. Same-conversation activity confirmation (Yes and No).
+2. Changed conversation and closed source tab (must stop with no insertion/send).
+3. Switching tabs/windows during execution (must return to source tab).
+4. Existing composer text (Yes appends and sends; No leaves draft untouched).
+5. Nonzero exit code (send allowed), timeout/technical failure (no send), and >8,000-character output (no auto-send).
+6. Duplicate-send guard.
+7. Keep all existing manual controls until the user accepts the new workflows.
 
 Continuous page observation and automatic discovery remain out of scope.
 

@@ -61,6 +61,7 @@ test("transfer acknowledgement inspection searches the live document, not only a
 
   assert.ok(inspectSource.includes('document.querySelectorAll("body *")'));
   assert.ok(inspectSource.includes("markerCandidates"));
+  assert.ok(inspectSource.includes('.replace(/\\s+/gu, " ")'));
   assert.ok(inspectSource.includes("acknowledgementCandidates"));
   assert.ok(inspectSource.includes("compareDocumentPosition"));
   assert.ok(inspectSource.includes("markerElementTag"));

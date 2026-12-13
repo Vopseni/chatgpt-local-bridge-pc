@@ -55,14 +55,14 @@ test("transfer acknowledgement inspection searches the live document, not only a
     "utf8"
   );
   const start = popupSource.indexOf("function inspectTransferStateInPage(");
-  const end = popupSource.indexOf("\\nasync function inspectTransferState(", start);
+  const end = popupSource.indexOf("\nasync function inspectTransferState(", start);
   assert.ok(start >= 0 && end > start, "transfer inspection function must exist");
   const inspectSource = popupSource.slice(start, end);
 
-  assert.match(inspectSource, /document\\.querySelectorAll\\("body \\*"\\)/);
-  assert.match(inspectSource, /markerCandidates/);
-  assert.match(inspectSource, /acknowledgementCandidates/);
-  assert.match(inspectSource, /compareDocumentPosition/);
-  assert.match(inspectSource, /markerElementTag/);
-  assert.match(inspectSource, /acknowledgementElementTag/);
+  assert.ok(inspectSource.includes('document.querySelectorAll("body *")'));
+  assert.ok(inspectSource.includes("markerCandidates"));
+  assert.ok(inspectSource.includes("acknowledgementCandidates"));
+  assert.ok(inspectSource.includes("compareDocumentPosition"));
+  assert.ok(inspectSource.includes("markerElementTag"));
+  assert.ok(inspectSource.includes("acknowledgementElementTag"));
 });

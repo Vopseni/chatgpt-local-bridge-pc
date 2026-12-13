@@ -341,7 +341,7 @@ async function clickSendWithMarker(tabId, expectedComposerMarker, conversationKe
 }
 
 function inspectTransferStateInPage(expectedConversationKey, partMarker, acknowledgementText) {
-  const match = location.pathname.match(/\\/c\\/([^/]+)/);
+  const match = location.pathname.match(/\/c\/([^/]+)/);
   const conversationKey = match ? "conversation:" + decodeURIComponent(match[1]) : null;
   if (!expectedConversationKey || conversationKey !== expectedConversationKey) {
     return { valid: false, reason: "Исходный разговор изменился во время передачи частей" };

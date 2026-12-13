@@ -47,3 +47,22 @@ test("next-part acknowledgement accepts only the expected short response", () =>
   assert.equal(transfer.isNextPartAcknowledgement("Получил, начинаю анализ"), false);
   assert.equal(transfer.isNextPartAcknowledgement(""), false);
 });
+
+
+test("transfer acknowledgement inspection searches the live document, not only a cloned main subtree", () => {
+  const popupSource = fs.readFileSync(
+    path.join(__dirname, "..", "extension", "popup.js"),
+    "utf8"
+  );
+  const start = popupSource.indexOf("function inspectTransferStateInPage(");
+  const end = popupSource.indexOf("\\nasync function inspectTransferState(", start);
+  assert.ok(start >= 0 && end > start, "transfer inspection function must exist");
+  const inspectSource = popupSource.slice(start, end);
+
+  assert.match(inspectSource, /document\\.querySelectorAll\\("body \\*"\\)/);
+  assert.match(inspectSource, /markerCandidates/);
+  assert.match(inspectSource, /acknowledgementCandidates/);
+  assert.match(inspectSource, /compareDocumentPosition/);
+  assert.match(inspectSource, /markerElementTag/);
+  assert.match(inspectSource, /acknowledgementElementTag/);
+});

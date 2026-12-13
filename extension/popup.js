@@ -385,7 +385,7 @@ function inspectTransferStateInPage(expectedConversationKey, partMarker, acknowl
   });
 
   const normalize = (value) => String(value || "")
-    .replace(/\\s+/gu, " ").trim().toLocaleLowerCase();
+    .replace(/\s+/gu, " ").trim().toLocaleLowerCase();
   const marker = normalize(partMarker);
   const acknowledgement = normalize(acknowledgementText);
   const renderedElements = Array.from(document.querySelectorAll("body *")).filter((element) => {

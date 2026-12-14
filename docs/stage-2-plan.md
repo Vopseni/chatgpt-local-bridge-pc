@@ -1,6 +1,6 @@
 # Stage 2 — ChatGPT Page Integration and Local Execution
 
-**Project:** ChatGPT Local Bridge PC (CLB PC)  
+**Project:** Local Bridge PC  
 **Status:** The controlled manual workflow is implemented and practically verified. Both user-triggered combined workflows have passed their initial live Chrome tests: read + execute + insert, and read + execute + guarded auto-send. The basic auto-send success path is confirmed with a successful small-output command and no manual Send click. Broader confirmation/failure safeguards still require live tests. Automatic page observation remains out of scope. The executor's 64 KiB per-stream cap was exercised with a ~47 KB stdout test; exact boundary testing is intentionally deferred.  
 **Started:** 2026-12-04  
 **Prerequisite:** [Stage 1 completion](stage-1-completion.md)

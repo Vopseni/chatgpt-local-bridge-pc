@@ -125,7 +125,7 @@ The repository includes `scripts/install-native-host.ps1`. It is designed for th
 Run it from WSL after pulling the latest repository changes and loading the unpacked extension in Chrome:
 
 ```bash
-cd ~/chatgpt-local-bridge-pc
+cd ~/local-bridge-pc
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(wslpath -w "$PWD/scripts/install-native-host.ps1")" -ExtensionId <your-extension-id>
 ```
 
@@ -133,7 +133,7 @@ Use the exact extension ID shown by Chrome for the unpacked extension. If Chrome
 
 The installer keeps machine-specific paths and host configuration under `%LOCALAPPDATA%\\CLBPC`; these files must not be committed. It does not change the WSL project configuration, execute arbitrary shell commands from extension messages, or register a host for other Windows users.
 
-After the installer reports success, completely exit and restart Chrome, open the CLB PC extension popup, expand **Диагностика**, and click **Проверить связь (PING)**. A successful round trip must display the CLI response with `status: COMPLETED` and `result.pong: true`.
+After the installer reports success, completely exit and restart Chrome, open the Local Bridge PC extension popup, expand **Диагностика**, and click **Проверить связь (PING)**. A successful round trip must display the CLI response with `status: COMPLETED` and `result.pong: true`.
 
 ## Chrome extension
 

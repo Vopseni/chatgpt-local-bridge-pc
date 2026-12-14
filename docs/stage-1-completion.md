@@ -1,6 +1,6 @@
 # Stage 1 Completion — Local Backend and CLI
 
-**Project:** ChatGPT Local Bridge PC (CLB PC)  
+**Project:** Local Bridge PC  
 **Status:** Completed  
 **Date:** 2026-12-04
 
@@ -33,7 +33,7 @@ The test suite covered configuration validation, policy enforcement, protocol va
 
 Workflow: **Python tests**  
 Commit: `30106b80314072ca4a78e1e8bae75d338e2e0dd6`  
-Run: [47387431019](https://github.com/Vopseni/chatgpt-local-bridge-pc/actions/runs/47387431019)  
+Run: [47387431019](https://github.com/Vopseni/local-bridge-pc/actions/runs/47387431019)  
 Result: **completed / success**.
 
 ### Real CLI smoke test

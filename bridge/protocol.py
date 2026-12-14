@@ -1,4 +1,4 @@
-"""Strict JSON request parsing for the CLB PC v1 draft protocol."""
+"""Strict JSON request parsing for the Local Bridge PC v1 draft protocol."""
 
 from __future__ import annotations
 

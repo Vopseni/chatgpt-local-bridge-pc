@@ -1,6 +1,6 @@
 # Architecture Decisions
 
-This document records accepted architectural decisions for ChatGPT Local Bridge PC (CLB PC). It describes intended design; it does not imply that planned components have already been implemented.
+This document records accepted architectural decisions for Local Bridge PC (CLB protocol). It describes intended design; it does not imply that planned components have already been implemented.
 
 ## AD-001: JSON-first request transport
 
@@ -27,7 +27,7 @@ These are diagnostic controls, not the long-term interaction model. Operations s
 
 **Status:** Accepted — 2026-12-04
 
-CLB PC will provide a local, user-controlled way to manage security policy. The initial policy model must distinguish:
+Local Bridge PC will provide a local, user-controlled way to manage security policy. The initial policy model must distinguish:
 
 1. **Allowed filesystem paths** — locations in which configured operations may work.
 2. **Denied filesystem paths** — locations that remain inaccessible.

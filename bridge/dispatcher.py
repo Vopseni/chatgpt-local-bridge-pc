@@ -1,4 +1,4 @@
-"""Fixed read-only operation dispatcher for the CLB PC MVP."""
+"""Fixed read-only operation dispatcher for the Local Bridge PC MVP."""
 
 from __future__ import annotations
 

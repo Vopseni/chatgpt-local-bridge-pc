@@ -209,52 +209,85 @@ async function sendActivationMessageInCurrentChat(message, expectedConversationK
   }
 
   composer.focus();
+  let expectedEditorText = message;
   if (editable) {
+    // Convert the activation message's limited Markdown subset to safe HTML.
+    // All text is escaped before formatting; only HTTPS links are allowed.
+    const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (char) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    })[char]);
+    const renderInline = (value) => {
+      let html = escapeHtml(value);
+      html = html.replace(/\[([^\]]+)\]\((https:\/\/[^)\s]+)\)/g,
+        (_match, label, url) => '<a href="' + url + '">' + label + "</a>");
+      html = html.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+      return html;
+    };
+    const sourceLines = message.replace(/\r\n?/g, "\n").split("\n");
+    const htmlParts = [];
+    let listItems = [];
+    const flushList = () => {
+      if (!listItems.length) return;
+      htmlParts.push("<ol>" + listItems.map((item) => "<li>" + renderInline(item) + "</li>").join("") + "</ol>");
+      listItems = [];
+    };
+    for (const rawLine of sourceLines) {
+      const line = rawLine.trim();
+      const item = line.match(/^\d+\\*\.\s+(.+)$/);
+      if (item) {
+        listItems.push(item[1]);
+        continue;
+      }
+      flushList();
+      if (!line) continue;
+      htmlParts.push("<p>" + renderInline(line.replace(/\s{2,}$/g, "")) + "</p>");
+    }
+    flushList();
+    const html = htmlParts.join("");
+    const parsed = document.createElement("div");
+    parsed.innerHTML = html;
+    expectedEditorText = String(parsed.innerText || parsed.textContent || "");
     const selection = window.getSelection();
     const range = document.createRange();
     range.selectNodeContents(composer);
     range.collapse(false);
     selection.removeAllRanges();
     selection.addRange(range);
-    let execCommandResult = null;
-    let execCommandError = null;
+    let insertHtmlResult = false;
+    let insertHtmlError = null;
     try {
-      execCommandResult = document.execCommand("insertText", false, message);
+      insertHtmlResult = document.execCommand("insertHTML", false, html);
     } catch (error) {
-      execCommandError = String(error?.message || error);
+      insertHtmlError = String(error?.message || error);
     }
     const editorTextAfterInsert = readText();
-    if (normalizeComposer(editorTextAfterInsert) !== normalizeComposer(message)) {
+    if (normalizeComposer(editorTextAfterInsert) !== normalizeComposer(expectedEditorText)) {
       return {
         sent: false,
         sendAttempted: false,
         diagnostics: {
           ...diagnostics,
           composerSelector,
-          execCommandResult,
-          execCommandError,
+          insertionMode: "insertHTML",
+          insertHtmlResult,
+          insertHtmlError,
           composerLengthAfterInsert: editorTextAfterInsert.length,
-          expectedLength: message.length,
-          normalizedLengthMatch: normalizeComposer(editorTextAfterInsert).length === normalizeComposer(message).length
+          expectedLength: expectedEditorText.length
         },
-        reason: "ChatGPT не принял полный текст через штатный редактор. Отправка не предпринималась."
+        reason: "ChatGPT не принял HTML-разметку через штатный редактор. Отправка не предпринималась."
       };
     }
   } else {
-    const valueSetter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")?.set;
-    if (!valueSetter) {
-      return { sent: false, sendAttempted: false, diagnostics,
-        reason: "Не найден штатный способ ввода текста. Отправка не предпринималась." };
-    }
-    valueSetter.call(composer, message);
+    return { sent: false, sendAttempted: false, diagnostics,
+      reason: "Для HTML-форматирования требуется штатный rich-text редактор ChatGPT. Отправка не предпринималась." };
   }
   composer.dispatchEvent(new InputEvent("input", {
     bubbles: true,
-    inputType: "insertText",
-    data: message
+    inputType: "insertFromPaste",
+    data: expectedEditorText
   }));
   if (getCurrentConversationKey() !== expectedConversationKey ||
-      normalizeComposer(readText()) !== normalizeComposer(message)) {
+      normalizeComposer(readText()) !== normalizeComposer(expectedEditorText)) {
     return { sent: false, sendAttempted: false, diagnostics,
       reason: "Проверка разговора или текста не пройдена. Отправка не предпринималась." };
   }

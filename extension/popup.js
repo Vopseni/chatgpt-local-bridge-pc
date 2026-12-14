@@ -195,17 +195,42 @@ async function sendActivationMessageInCurrentChat(message, expectedConversationK
   if (getCurrentConversationKey() !== expectedConversationKey || readText().trim() !== message.trim()) {
     return { sent:false,reason:"Проверка разговора или текста не пройдена. Сообщение не отправлено." };
   }
-  const sendSelectors=['button[data-testid="send-button"]','button[aria-label="Send prompt"]','button[aria-label="Отправить"]'];
-  let sendButton=null;
+  const isVisibleEnabled = (element) => {
+    if (!element || !element.getClientRects().length || element.disabled ||
+        element.getAttribute("aria-disabled") === "true") return false;
+    const style = window.getComputedStyle(element);
+    return style.display !== "none" && style.visibility !== "hidden";
+  };
+  const form = composer.closest("form");
+  const sendSelectors = [
+    'button[data-testid="send-button"]',
+    'button[data-testid*="send"]',
+    'button[aria-label*="Send" i]',
+    'button[aria-label*="Отправ" i]',
+    'button[title*="Send" i]',
+    'button[title*="Отправ" i]'
+  ];
+  let sendButton = null;
   for (const selector of sendSelectors) {
-    sendButton=Array.from(document.querySelectorAll(selector)).find(element=>element.getClientRects().length>0&&!element.disabled);
-    if(sendButton)break;
+    sendButton = Array.from((form || document).querySelectorAll(selector)).find(isVisibleEnabled);
+    if (sendButton) break;
   }
-  if(!sendButton)return {sent:false,reason:"Сообщение подготовлено в поле текущего разговора, но активная кнопка Send не найдена. Оно не отправлено."};
-  if(getCurrentConversationKey()!==expectedConversationKey||readText().trim()!==message.trim()) {
-    return {sent:false,reason:"Текущий разговор или поле ввода изменились перед отправкой. Сообщение не отправлено."};
+  if (!sendButton && form) {
+    const submitButtons = Array.from(form.querySelectorAll('button[type="submit"], button:not([type])'))
+      .filter(isVisibleEnabled);
+    if (submitButtons.length === 1) sendButton = submitButtons[0];
   }
-  sendButton.click();
+  if (getCurrentConversationKey() !== expectedConversationKey || readText().trim() !== message.trim()) {
+    return { sent: false, reason: "Текущий разговор или поле ввода изменились перед отправкой. Сообщение не отправлено." };
+  }
+  if (sendButton) {
+    sendButton.click();
+  } else if (form && typeof form.requestSubmit === "function") {
+    // Use the composer’s own form submission path; never submit an unrelated form.
+    form.requestSubmit();
+  } else {
+    return { sent: false, reason: "Текст подготовлен, но кнопка отправки и форма текущего поля ввода не найдены. Ничего не отправлено." };
+  }
 
   // Confirm that ChatGPT actually added this message to the current conversation.
   // A click alone is not proof of delivery.

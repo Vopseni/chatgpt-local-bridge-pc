@@ -1355,7 +1355,9 @@ async function executeCodeBlock(blockId) {
       : resultBlock;
 
     try {
-      const sourceCheck = await ensureSourceTabActive();
+      let sourceCheck = await ensureSourceTabActive();
+      const recovered = await recoverFromFullContext(sourceCheck.tabId);
+      if (recovered) sourceCheck = await ensureSourceTabActive();
       const insertion = await insertResultIntoChatGPTComposer(sourceCheck.tabId, composerText);
       if (exceedsComposerLimit) {
         statusElement.textContent += " — вывод превышает 8 000 символов (" +

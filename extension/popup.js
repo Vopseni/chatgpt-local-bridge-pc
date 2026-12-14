@@ -347,7 +347,11 @@ function inspectTransferStateInPage(expectedConversationKey, partMarker, acknowl
     return { valid: false, reason: "Исходный разговор изменился во время передачи частей" };
   }
 
-  const mainClone = document.querySelector("main")?.cloneNode(true);
+  // ChatGPT can render message content outside the cloned <main> subtree or
+  // with different message-role attributes. Inspect the live document and
+  // locate the exact marker/acknowledgement by rendered text instead.
+  const main = document.querySelector("main");
+  const mainClone = main?.cloneNode(true);
   if (mainClone) {
     mainClone.querySelectorAll(
       '#prompt-textarea, [data-testid="prompt-textarea"], [contenteditable="true"][role="textbox"], textarea'
@@ -384,63 +388,45 @@ function inspectTransferStateInPage(expectedConversationKey, partMarker, acknowl
     .replace(/\s+/gu, " ").trim().toLocaleLowerCase();
   const marker = normalize(partMarker);
   const acknowledgement = normalize(acknowledgementText);
-  let acknowledgementAfterPart = false;
-  let userMessageCount = 0;
-  let assistantMessageCount = 0;
-  let markerMessageCount = 0;
-  let assistantMessagesAfterPart = 0;
-  let exactAcknowledgementMatch = false;
-  let fallbackMarkerFound = false;
-  if (mainClone && marker && acknowledgement) {
-    const userMessages = Array.from(mainClone.querySelectorAll(
-      '[data-message-author-role="user"]'
-    ));
-    const assistantMessages = Array.from(mainClone.querySelectorAll(
-      '[data-message-author-role="assistant"]'
-    ));
-    userMessageCount = userMessages.length;
-    assistantMessageCount = assistantMessages.length;
-    const markerMessages = userMessages.filter((element) =>
-      normalize(element.innerText || element.textContent).includes(marker)
-    );
-    markerMessageCount = markerMessages.length;
-    const markerMessage = markerMessages[markerMessages.length - 1];
-
-    if (markerMessage) {
-      const followingAssistantMessages = assistantMessages.filter((message) =>
-        Boolean(markerMessage.compareDocumentPosition(message) & 4)
-      );
-      assistantMessagesAfterPart = followingAssistantMessages.length;
-      acknowledgementAfterPart = followingAssistantMessages.some((message) => {
-        const candidates = [message, ...message.querySelectorAll("p, div, span")];
-        const matched = candidates.some((element) =>
-          normalize(element.innerText || element.textContent) === acknowledgement
-        );
-        if (matched) exactAcknowledgementMatch = true;
-        return matched;
-      });
-    } else {
-      // Compatibility fallback for DOM variants without message-role attributes.
-      const candidates = Array.from(mainClone.querySelectorAll("p, div, span, pre, code"));
-      const markerNodes = candidates.filter((element) =>
-        normalize(element.innerText || element.textContent).includes(marker)
-      );
-      markerNodes.sort((left, right) =>
-        (left.innerText || left.textContent || "").length -
-        (right.innerText || right.textContent || "").length
-      );
-      const markerNode = markerNodes[0];
-      fallbackMarkerFound = Boolean(markerNode);
-      if (markerNode) {
-        acknowledgementAfterPart = candidates.some((element) =>
-          normalize(element.innerText || element.textContent) === acknowledgement &&
-          Boolean(markerNode.compareDocumentPosition(element) & 4)
-        );
-        exactAcknowledgementMatch = acknowledgementAfterPart;
-      }
+  const renderedElements = Array.from(document.querySelectorAll("body *")).filter((element) => {
+    if (!element.getClientRects().length) return false;
+    if (element.closest('#prompt-textarea, [data-testid="prompt-textarea"], [contenteditable="true"][role="textbox"], textarea')) {
+      return false;
     }
-  }
+    return true;
+  });
+  const markerCandidates = marker ? renderedElements.filter((element) =>
+    normalize(element.innerText || element.textContent).includes(marker)
+  ) : [];
+  markerCandidates.sort((left, right) =>
+    (left.innerText || left.textContent || "").length -
+    (right.innerText || right.textContent || "").length
+  );
+  const markerElement = markerCandidates[0] || null;
 
+  const acknowledgementCandidates = acknowledgement ? renderedElements.filter((element) =>
+    normalize(element.innerText || element.textContent) === acknowledgement
+  ) : [];
+  acknowledgementCandidates.sort((left, right) =>
+    (left.innerText || left.textContent || "").length -
+    (right.innerText || right.textContent || "").length
+  );
+  const acknowledgementElement = acknowledgementCandidates[0] || null;
+  const acknowledgementAfterPart = Boolean(
+    markerElement && acknowledgementElement &&
+    (markerElement === acknowledgementElement ||
+      Boolean(markerElement.compareDocumentPosition(acknowledgementElement) & 4))
+  );
+
+  const userMessageCount = document.querySelectorAll('[data-message-author-role="user"]').length;
+  const assistantMessageCount = document.querySelectorAll('[data-message-author-role="assistant"]').length;
+  const markerMessageCount = markerCandidates.filter((element) =>
+    element.matches('[data-message-author-role="user"], [data-testid^="conversation-turn-"], [data-message-id]')
+  ).length;
+  const assistantMessagesAfterPart = markerElement
+    ? Array.from(document.querySelectorAll('[data-message-author-role="assistant"]'))
+      .filter((element) => Boolean(markerElement.compareDocumentPosition(element) & 4)).length
+    : 0;
   const stopSelectors = [
     'button[data-testid="stop-button"]',
     'button[aria-label*="Stop generating" i]',
@@ -464,18 +450,26 @@ function inspectTransferStateInPage(expectedConversationKey, partMarker, acknowl
     generating,
     visibleTextLength: visibleText.length,
     diagnostics: {
-      mainFound: Boolean(mainClone),
+      mainFound: Boolean(main),
+      documentElementCount: renderedElements.length,
       userMessageCount,
       assistantMessageCount,
+      markerCandidateCount: markerCandidates.length,
       markerMessageCount,
+      markerFound: Boolean(markerElement),
+      markerElementTag: markerElement?.tagName || null,
+      markerElementRole: markerElement?.getAttribute("data-message-author-role") || null,
+      markerElementTestId: markerElement?.getAttribute("data-testid") || null,
+      acknowledgementCandidateCount: acknowledgementCandidates.length,
+      acknowledgementFound: Boolean(acknowledgementElement),
+      acknowledgementElementTag: acknowledgementElement?.tagName || null,
       assistantMessagesAfterPart,
-      exactAcknowledgementMatch,
-      fallbackMarkerFound,
+      exactAcknowledgementMatch: acknowledgementAfterPart,
+      fallbackMarkerFound: Boolean(markerElement),
       stopButtonStates
     }
   };
 }
-
 async function inspectTransferState(tabId, partMarker) {
   const tab = await chrome.tabs.get(tabId);
   if (!tab?.url || getConversationKeyFromUrl(tab.url) !== sourceTabContext?.conversationKey) {
@@ -516,9 +510,18 @@ async function waitForNextPartAcknowledgement(tabId, baselineState, part) {
     part.index + "/" + part.total + ": " + reason +
     " Диагностика DOM (без текста сообщений): " + JSON.stringify({
       mainFound: diagnostics.mainFound ?? false,
+      documentElementCount: diagnostics.documentElementCount ?? 0,
       userMessageCount: diagnostics.userMessageCount ?? 0,
       assistantMessageCount: diagnostics.assistantMessageCount ?? 0,
+      markerCandidateCount: diagnostics.markerCandidateCount ?? 0,
       markerMessageCount: diagnostics.markerMessageCount ?? 0,
+      markerFound: diagnostics.markerFound ?? false,
+      markerElementTag: diagnostics.markerElementTag ?? null,
+      markerElementRole: diagnostics.markerElementRole ?? null,
+      markerElementTestId: diagnostics.markerElementTestId ?? null,
+      acknowledgementCandidateCount: diagnostics.acknowledgementCandidateCount ?? 0,
+      acknowledgementFound: diagnostics.acknowledgementFound ?? false,
+      acknowledgementElementTag: diagnostics.acknowledgementElementTag ?? null,
       assistantMessagesAfterPart: diagnostics.assistantMessagesAfterPart ?? 0,
       exactAcknowledgementMatch: diagnostics.exactAcknowledgementMatch ?? false,
       fallbackMarkerFound: diagnostics.fallbackMarkerFound ?? false,

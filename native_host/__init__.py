@@ -1,1 +1,1 @@
-"""Windows Chrome Native Messaging host for CLB PC."""
+"""Windows Chrome Native Messaging host for Local Bridge PC."""

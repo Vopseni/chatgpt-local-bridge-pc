@@ -301,23 +301,33 @@ async function sendActivationMessageInCurrentChat(message, expectedConversationK
   const isEnabled = (element) => isVisible(element) &&
     !element.disabled && element.getAttribute("aria-disabled") !== "true";
   const form = composer.closest("form");
+  const composerAncestors = [];
+  let ancestor = composer;
+  for (let depth = 0; ancestor && depth < 7; depth++, ancestor = ancestor.parentElement) {
+    composerAncestors.push(ancestor);
+  }
   const sendSelectors = [
     'button[data-testid="send-button"]',
     'button[data-testid*="send" i]',
+    'button[data-testid*="submit" i]',
     'button[aria-label*="Send" i]',
     'button[aria-label*="Отправ" i]',
     'button[title*="Send" i]',
     'button[title*="Отправ" i]'
   ];
   const findSendButton = () => {
-    for (const selector of sendSelectors) {
-      const found = Array.from((form || document).querySelectorAll(selector)).find(isVisible);
-      if (found) return found;
-    }
-    // ChatGPT may expose the composer submit control without a stable
-    // test id or accessible label. Restrict this fallback to the composer form.
-    if (form) {
-      const submit = Array.from(form.querySelectorAll('button[type="submit"]')).find(isVisible);
+    const scopes = form ? [form, ...composerAncestors] : composerAncestors;
+    const visited = new Set();
+    for (const scope of scopes) {
+      if (!scope || visited.has(scope)) continue;
+      visited.add(scope);
+      for (const selector of sendSelectors) {
+        const found = Array.from(scope.querySelectorAll(selector)).find(isVisible);
+        if (found) return found;
+      }
+      // ChatGPT can place the submit control beside the contenteditable
+      // element, outside its nearest form.
+      const submit = Array.from(scope.querySelectorAll('button[type="submit"]')).find(isVisible);
       if (submit) return submit;
     }
     return null;
@@ -329,7 +339,23 @@ async function sendActivationMessageInCurrentChat(message, expectedConversationK
       ...diagnostics,
       composerSelector,
       visibleButtonCount: (form || document).querySelectorAll("button").length,
-      composerHasForm: Boolean(form)
+      composerHasForm: Boolean(form),
+      composerAncestorButtonCounts: composerAncestors.map((node, depth) => ({
+        depth,
+        buttons: node.querySelectorAll("button").length,
+        submits: node.querySelectorAll('button[type="submit"]').length
+      })),
+      visibleButtonDiagnostics: Array.from(document.querySelectorAll("button"))
+        .filter(isVisible)
+        .map((button) => ({
+          testId: button.getAttribute("data-testid"),
+          ariaLabel: button.getAttribute("aria-label"),
+          title: button.getAttribute("title"),
+          type: button.getAttribute("type"),
+          disabled: Boolean(button.disabled),
+          ariaDisabled: button.getAttribute("aria-disabled")
+        }))
+        .slice(-30)
     }, reason: "Текст подготовлен и проверен, но в форме редактора не обнаружена штатная кнопка отправки. Нажатие и отправка не предпринимались." };
   }
   diagnostics.sendButtonFound = true;
@@ -342,7 +368,7 @@ async function sendActivationMessageInCurrentChat(message, expectedConversationK
   const enableDeadline = Date.now() + 2500;
   while (!isEnabled(sendButton) && Date.now() < enableDeadline) {
     if (getCurrentConversationKey() !== expectedConversationKey ||
-        normalizeComposer(readText()) !== normalizeComposer(message)) {
+        normalizeComposer(readText()) !== normalizeComposer(expectedEditorText)) {
       return { sent: false, sendAttempted: false, diagnostics,
         reason: "До отправки изменились разговор или текст. Отправка не предпринималась." };
     }
@@ -359,7 +385,7 @@ async function sendActivationMessageInCurrentChat(message, expectedConversationK
   }
 
   if (getCurrentConversationKey() !== expectedConversationKey ||
-      normalizeComposer(readText()) !== normalizeComposer(message) ||
+      normalizeComposer(readText()) !== normalizeComposer(expectedEditorText) ||
       !isEnabled(sendButton)) {
     return { sent: false, sendAttempted: false, diagnostics,
       reason: "Перед нажатием изменились разговор, текст или состояние кнопки. Отправка не предпринималась." };
@@ -372,7 +398,7 @@ async function sendActivationMessageInCurrentChat(message, expectedConversationK
     sendButton.getAttribute("aria-disabled") === "true";
 
   if (getCurrentConversationKey() !== expectedConversationKey ||
-      normalizeComposer(readText()) !== normalizeComposer(message) ||
+      normalizeComposer(readText()) !== normalizeComposer(expectedEditorText) ||
       !isVisibleEnabled(sendButton)) {
     return { sent: false, sendAttempted: false, diagnostics,
       reason: "Перед нажатием изменились разговор, текст или состояние кнопки. Отправка не предпринималась." };

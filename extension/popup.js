@@ -218,6 +218,11 @@ async function sendActivationMessageInCurrentChat(message, expectedConversationK
           beforeLength: 0,
           afterLength: editorTextAfterInsert.length,
           expectedLength: message.length,
+          actualWithoutNewlines: editorTextAfterInsert.replace(/\\r?\\n/g, "").length,
+          expectedWithoutNewlines: message.replace(/\\r?\\n/g, "").length,
+          normalizedMatch: matchesMessage(),
+          actualCharacterCodes: Array.from(editorTextAfterInsert.replace(/\\r?\\n/g, "")).slice(0, 40).map((character) => character.codePointAt(0)),
+          expectedCharacterCodes: Array.from(message.replace(/\\r?\\n/g, "")).slice(0, 40).map((character) => character.codePointAt(0)),
           activeElementIsComposer: active === composer,
           selectionInsideComposer: Boolean(selection?.anchorNode && composer.contains(selection.anchorNode))
         }) + ". Отправка остановлена; обход редактора запрещён."

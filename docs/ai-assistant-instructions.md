@@ -9,7 +9,7 @@ These instructions are intended to be copied into an AI assistant's project inst
 
 When the user asks for code intended to be read by Local Bridge PC, emit the complete CLB block inside **one Markdown fenced code block**. Both marker lines and the entire body MUST be inside that same fence. Do not put the markers in ordinary prose, outside the fence, or split across multiple code blocks. The Page Reader reads marked content from ChatGPT's rendered `code` element; ordinary prose markers are not eligible for extraction.
 
-The outer triple-backtick fence is only Markdown presentation and is not included in the text sent to CLB. Prefer a `text` fence. Inside it, use this exact block format; do not rename the markers:
+The outer triple-backtick fence is only Markdown presentation and is not included in the text sent to CLB. Use a `bash` fence for every new CLB command block. The CLB marker lines are protocol delimiters, not Bash commands. Inside it, use this exact block format; do not rename the markers:
 
 **Marker-line exactness (mandatory):** The two marker lines are protocol delimiters and MUST be written exactly as shown, starting at the first character of the line. Do not prepend, append, indent, quote, escape, or decorate them with any extra characters. In particular, never prefix a marker with `#` or another comment character, and never comment out either marker or the CLB block. A commented or decorated marker is invalid and may not be detected by Page Reader.
 
@@ -23,7 +23,7 @@ CLB-CODE-BEGIN | CLB-<UUIDv4> # marker
 
 The same exactness rule applies to the END marker. The marker lines are not Bash commands and must not be made into Bash comments.
 
-```text
+```bash
 CLB-CODE-BEGIN | CLB-<UUIDv4>
 <shell commands only>
 CLB-CODE-END | CLB-<same UUIDv4>

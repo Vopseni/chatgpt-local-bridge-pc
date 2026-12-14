@@ -9,7 +9,19 @@ function createLocalBridgeActivationMessage() {
 
 **Пинг — Ок.**
 
-**Прочитай полностью инструкцию для AI-ассистента:**  `;
+**Прочитай полностью инструкцию для AI-ассистента:**  
+[https://github.com/Vopseni/local-bridge-pc/blob/main/docs/ai-assistant-instructions.md](https://github.com/Vopseni/local-bridge-pc/blob/main/docs/ai-assistant-instructions.md)  
+**Следуй инструкции в этом разговоре (обязательные правила):**  
+1\\. Выполняй команды LocalBridge PC только через Bash. 
+2\\. Команды оформляй отдельным Markdown-блоком с языком bash. 
+3\\. Внутри CLB-блока размещай только команды Bash. Пояснения пиши отдельно, вне блока. 
+4\\. Строки CLB-CODE-BEGIN и CLB-CODE-END сохраняй без изменений и комментариев. 
+5\\. Используй один и тот же UUID в маркерах BEGIN и END. 
+6\\. Не используй PowerShell или cmd вместо Bash. 
+7\\. Не заявляй о выполнении команды, пока не получен и не проверен соответствующий CLB-RESULT. 
+8\\. Работай только в этом текущем разговоре. 
+9\\. Не создавай новый чат и не переключай разговоры, вкладки или окна.`;
+}
 function createClbResultBlock(response) {
   const resultId = "CLB-" + crypto.randomUUID();
   const payload = {

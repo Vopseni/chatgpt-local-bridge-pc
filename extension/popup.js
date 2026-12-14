@@ -177,10 +177,10 @@ async function sendActivationMessageInCurrentChat(message, expectedConversationK
     ? String(composer.innerText || composer.textContent || "")
     : String(composer.value || "");
   const matchesMessage = () => {
-    const actual = readText().replace(/\\r\\n?/g, "\\n");
-    const expected = String(message).replace(/\\r\\n?/g, "\\n");
+    const actual = readText().replace(/\r\n?/g, "\n");
+    const expected = String(message).replace(/\r\n?/g, "\n");
     return editable
-      ? actual.replace(/\\n/g, "").trim() === expected.replace(/\\n/g, "").trim()
+      ? actual.replace(/\n/g, "").trim() === expected.replace(/\n/g, "").trim()
       : actual.trim() === expected.trim();
   };
   if (readText().trim()) {

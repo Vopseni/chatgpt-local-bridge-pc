@@ -420,11 +420,19 @@ async function sendActivationMessageInCurrentChat(message, expectedConversationK
   const normalizeMessage = (value) => String(value || "").replace(/\s+/g, " ").trim();
   const expectedFirstLine = normalizeMessage(message.split("\n")[0].replace(/\*\*/g, ""));
   const expectedInstructionUrl = "https://github.com/Vopseni/local-bridge-pc/blob/main/docs/ai-assistant-instructions.md";
-  const userMessagesBefore = Array.from(document.querySelectorAll('[data-message-author-role="user"]'));
-  const baselineMessageCount = userMessagesBefore.length;
-  const baselineMessageIds = new Set(userMessagesBefore.map((element) =>
-    element.getAttribute("data-message-id") || element.getAttribute("data-testid") || ""
-  ));
+  const expectedPingLine = normalizeMessage("Пинг — Ок.");
+  const getUserMessages = () => Array.from(document.querySelectorAll('[data-message-author-role="user"]'));
+  const getMessageSignatureCounts = (elements) => {
+    const counts = new Map();
+    for (const element of elements) {
+      const signature = normalizeMessage(element.innerText || element.textContent || "");
+      if (signature) counts.set(signature, (counts.get(signature) || 0) + 1);
+    }
+    return counts;
+  };
+  const baselineUserMessages = getUserMessages();
+  const baselineMessageCount = baselineUserMessages.length;
+  const baselineMessageSignatureCounts = getMessageSignatureCounts(baselineUserMessages);
 
   diagnostics.sendAttempted = true;
   try {
@@ -441,18 +449,31 @@ async function sendActivationMessageInCurrentChat(message, expectedConversationK
       return { sent: false, sendAttempted: true, diagnostics,
         reason: "После попытки отправки изменился разговор. Результат отправки не подтверждён." };
     }
-    const userMessages = Array.from(document.querySelectorAll('[data-message-author-role="user"]'));
-    const newUserMessages = userMessages.filter((element) => {
-      const id = element.getAttribute("data-message-id") || element.getAttribute("data-testid") || "";
-      return !baselineMessageIds.has(id);
-    });
+    const userMessages = getUserMessages();
+    const currentMessageSignatureCounts = getMessageSignatureCounts(userMessages);
     diagnostics.newUserMessageCount = Math.max(0, userMessages.length - baselineMessageCount);
-    const delivered = newUserMessages.some((element) => {
-      const content = normalizeMessage(element.innerText || element.textContent || "");
-      return content.includes(expectedFirstLine) && content.includes(expectedInstructionUrl);
+    const delivered = Array.from(currentMessageSignatureCounts.entries()).some(([content, count]) => {
+      const baselineCount = baselineMessageSignatureCounts.get(content) || 0;
+      if (count <= baselineCount ||
+          !content.includes(expectedFirstLine) ||
+          !content.includes(expectedPingLine)) {
+        return false;
+      }
+      const sameContentMessages = userMessages.filter((element) =>
+        normalizeMessage(element.innerText || element.textContent || "") === content
+      );
+      const newlyAppearedMessages = sameContentMessages.slice(baselineCount);
+      return newlyAppearedMessages.some((element) =>
+        content.includes(expectedInstructionUrl) ||
+        Array.from(element.querySelectorAll("a[href]")).some((link) =>
+          link.href === expectedInstructionUrl ||
+          link.getAttribute("href") === expectedInstructionUrl
+        )
+      );
     });
     diagnostics.matchingMessageFound = delivered;
     diagnostics.composerLengthAfterAttempt = readText().length;
+    diagnostics.composerEmptyAfterAttempt = !readText().trim();
     diagnostics.sendButtonDisabledAfterAttempt = Boolean(sendButton.disabled) ||
       sendButton.getAttribute("aria-disabled") === "true";
     if (delivered) {

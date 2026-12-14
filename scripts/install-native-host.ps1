@@ -61,7 +61,6 @@ if ($LASTEXITCODE -ne 0 -or -not $PythonExe -or -not (Test-Path -LiteralPath $Py
     throw 'Could not resolve Windows Python with: py -3 -c "import sys; print(sys.executable)"'
 }
 
-$WslHomeWindows = $WslHome.TrimEnd('/').Replace('/', '\')
 $WslProjectDirWindows = $WslProjectDir.TrimEnd('/').Replace('/', '\')
 $WslNativeHostDir = "\\wsl.localhost\$WslDistribution$WslProjectDirWindows\native_host"
 $WslHostSource = Join-Path $WslNativeHostDir 'host.py'

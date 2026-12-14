@@ -185,15 +185,33 @@ async function sendActivationMessageInCurrentChat(message, expectedConversationK
     range.collapse(false);
     selection.removeAllRanges();
     selection.addRange(range);
+    let execCommandResult = null;
+    let execCommandError = null;
     try {
-      document.execCommand("insertText", false, message);
-    } catch (_) {
-      // Verify the actual editor contents below; the command return value is not reliable.
+      execCommandResult = document.execCommand("insertText", false, message);
+    } catch (error) {
+      execCommandError = String(error?.message || error);
     }
-    if (readText().trim() !== message.trim()) {
+    const editorTextAfterInsert = readText();
+    if (editorTextAfterInsert.trim() !== message.trim()) {
+      const active = document.activeElement;
       return {
         sent: false,
-        reason: "ChatGPT не принял текст через штатный редактор. Отправка остановлена; видимый текст не будет отправлен в обход редактора."
+        reason: "ChatGPT не принял текст через штатный редактор. Диагностика: " + JSON.stringify({
+          tag: composer.tagName,
+          id: composer.id || null,
+          testId: composer.getAttribute("data-testid"),
+          role: composer.getAttribute("role"),
+          contenteditable: composer.getAttribute("contenteditable"),
+          isContentEditable: composer.isContentEditable,
+          execCommandResult,
+          execCommandError,
+          beforeLength: 0,
+          afterLength: editorTextAfterInsert.length,
+          expectedLength: message.length,
+          activeElementIsComposer: active === composer,
+          selectionInsideComposer: Boolean(selection?.anchorNode && composer.contains(selection.anchorNode))
+        }) + ". Отправка остановлена; обход редактора запрещён."
       };
     }
   } else {

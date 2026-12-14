@@ -260,30 +260,78 @@ async function sendActivationMessageInCurrentChat(message, expectedConversationK
   }
   diagnostics.composerTextVerified = true;
 
-  const isVisibleEnabled = (element) => {
-    if (!element || !element.getClientRects().length || element.disabled ||
-        element.getAttribute("aria-disabled") === "true") return false;
+  const isVisible = (element) => {
+    if (!element || !element.getClientRects().length) return false;
     const style = window.getComputedStyle(element);
     return style.display !== "none" && style.visibility !== "hidden";
   };
+  const isEnabled = (element) => isVisible(element) &&
+    !element.disabled && element.getAttribute("aria-disabled") !== "true";
   const form = composer.closest("form");
   const sendSelectors = [
     'button[data-testid="send-button"]',
-    'button[data-testid*="send"]',
+    'button[data-testid*="send" i]',
     'button[aria-label*="Send" i]',
     'button[aria-label*="Отправ" i]',
     'button[title*="Send" i]',
     'button[title*="Отправ" i]'
   ];
-  let sendButton = null;
-  for (const selector of sendSelectors) {
-    sendButton = Array.from((form || document).querySelectorAll(selector)).find(isVisibleEnabled);
-    if (sendButton) break;
-  }
+  const findSendButton = () => {
+    for (const selector of sendSelectors) {
+      const found = Array.from((form || document).querySelectorAll(selector)).find(isVisible);
+      if (found) return found;
+    }
+    // ChatGPT may expose the composer submit control without a stable
+    // test id or accessible label. Restrict this fallback to the composer form.
+    if (form) {
+      const submit = Array.from(form.querySelectorAll('button[type="submit"]')).find(isVisible);
+      if (submit) return submit;
+    }
+    return null;
+  };
+
+  let sendButton = findSendButton();
   if (!sendButton) {
-    return { sent: false, sendAttempted: false, diagnostics,
-      reason: "Текст подготовлен и проверен, но штатная кнопка отправки не найдена. Нажатие и отправка не предпринимались." };
+    return { sent: false, sendAttempted: false, diagnostics: {
+      ...diagnostics,
+      composerSelector,
+      visibleButtonCount: (form || document).querySelectorAll("button").length,
+      composerHasForm: Boolean(form)
+    }, reason: "Текст подготовлен и проверен, но в форме редактора не обнаружена штатная кнопка отправки. Нажатие и отправка не предпринимались." };
   }
+  diagnostics.sendButtonFound = true;
+  diagnostics.sendButtonTestId = sendButton.getAttribute("data-testid");
+  diagnostics.sendButtonAriaLabel = sendButton.getAttribute("aria-label");
+  diagnostics.sendButtonInitiallyDisabled = !isEnabled(sendButton);
+
+  // The editor can display the inserted text before the application has
+  // processed its input event and enabled the submit control.
+  const enableDeadline = Date.now() + 2500;
+  while (!isEnabled(sendButton) && Date.now() < enableDeadline) {
+    if (getCurrentConversationKey() !== expectedConversationKey ||
+        normalizeComposer(readText()) !== normalizeComposer(message)) {
+      return { sent: false, sendAttempted: false, diagnostics,
+        reason: "До отправки изменились разговор или текст. Отправка не предпринималась." };
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    sendButton = findSendButton() || sendButton;
+  }
+  if (!isEnabled(sendButton)) {
+    return { sent: false, sendAttempted: false, diagnostics: {
+      ...diagnostics,
+      sendButtonTestId: sendButton.getAttribute("data-testid"),
+      sendButtonAriaLabel: sendButton.getAttribute("aria-label"),
+      sendButtonDisabledAfterWait: true
+    }, reason: "Кнопка отправки найдена, но ChatGPT оставил её неактивной после ввода текста. Отправка не предпринималась." };
+  }
+
+  if (getCurrentConversationKey() !== expectedConversationKey ||
+      normalizeComposer(readText()) !== normalizeComposer(message) ||
+      !isEnabled(sendButton)) {
+    return { sent: false, sendAttempted: false, diagnostics,
+      reason: "Перед нажатием изменились разговор, текст или состояние кнопки. Отправка не предпринималась." };
+  }
+
   diagnostics.sendButtonFound = true;
   diagnostics.sendButtonTestId = sendButton.getAttribute("data-testid");
   diagnostics.sendButtonAriaLabel = sendButton.getAttribute("aria-label");

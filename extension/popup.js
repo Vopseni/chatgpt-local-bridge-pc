@@ -173,10 +173,15 @@ async function sendActivationMessageInCurrentChat(message, expectedConversationK
   }
   if (!composer) return { sent: false, reason: "Поле ввода текущего разговора не найдено. Ничего не отправлено." };
   const editable = composer.isContentEditable || composer.getAttribute("contenteditable") === "true";
-  const readText = () => {
-    if (!editable) return String(composer.value || "");
-    const rawText = composer.innerText || composer.textContent || "";
-    return rawText.replace(/\\r\\n/g, "\\n").replace(/\\n+/g, (run) => "\\n".repeat(Math.ceil(run.length / 2)));
+  const readText = () => editable
+    ? String(composer.innerText || composer.textContent || "")
+    : String(composer.value || "");
+  const matchesMessage = () => {
+    const actual = readText().replace(/\\r\\n?/g, "\\n");
+    const expected = String(message).replace(/\\r\\n?/g, "\\n");
+    return editable
+      ? actual.replace(/\\n/g, "").trim() === expected.replace(/\\n/g, "").trim()
+      : actual.trim() === expected.trim();
   };
   if (readText().trim()) {
     return { sent: false, reason: "Поле ввода уже содержит текст. Он сохранён без изменений; очисти или отправь черновик и повтори." };
@@ -197,7 +202,7 @@ async function sendActivationMessageInCurrentChat(message, expectedConversationK
       execCommandError = String(error?.message || error);
     }
     const editorTextAfterInsert = readText();
-    if (editorTextAfterInsert.trim() !== message.trim()) {
+    if (!matchesMessage()) {
       const active = document.activeElement;
       return {
         sent: false,
@@ -233,7 +238,7 @@ async function sendActivationMessageInCurrentChat(message, expectedConversationK
     inputType: "insertText",
     data: message
   }));
-  if (getCurrentConversationKey() !== expectedConversationKey || readText().trim() !== message.trim()) {
+  if (getCurrentConversationKey() !== expectedConversationKey || !matchesMessage()) {
     return { sent:false,reason:"Проверка разговора или текста не пройдена. Сообщение не отправлено." };
   }
   const isVisibleEnabled = (element) => {
@@ -261,7 +266,7 @@ async function sendActivationMessageInCurrentChat(message, expectedConversationK
       .filter(isVisibleEnabled);
     if (submitButtons.length === 1) sendButton = submitButtons[0];
   }
-  if (getCurrentConversationKey() !== expectedConversationKey || readText().trim() !== message.trim()) {
+  if (getCurrentConversationKey() !== expectedConversationKey || !matchesMessage()) {
     return { sent: false, reason: "Текущий разговор или поле ввода изменились перед отправкой. Сообщение не отправлено." };
   }
   if (sendButton) {

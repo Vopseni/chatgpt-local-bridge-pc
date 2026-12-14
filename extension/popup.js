@@ -412,7 +412,7 @@ async function sendActivationMessageInCurrentChat(message, expectedConversationK
 
   if (getCurrentConversationKey() !== expectedConversationKey ||
       normalizeComposer(readText()) !== normalizeComposer(expectedEditorText) ||
-      !isVisibleEnabled(sendButton)) {
+      !isEnabled(sendButton)) {
     return { sent: false, sendAttempted: false, diagnostics,
       reason: "Перед нажатием изменились разговор, текст или состояние кнопки. Отправка не предпринималась." };
   }

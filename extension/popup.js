@@ -337,7 +337,7 @@ async function sendActivationMessageInCurrentChat(message, expectedConversationK
   // asynchronously after processing the inserted input. Do not inspect only
   // the pre-transition DOM: poll the live composer scope and re-query each time.
   let sendButton = findSendButton();
-  const sendControlDeadline = Date.now() + 3000;
+  const sendControlDeadline = Date.now() + 400;
   while (!sendButton && Date.now() < sendControlDeadline) {
     if (getCurrentConversationKey() !== expectedConversationKey ||
         normalizeComposer(readText()) !== normalizeComposer(expectedEditorText)) {

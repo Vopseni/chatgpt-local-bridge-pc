@@ -209,8 +209,8 @@ async function sendActivationMessageInCurrentChat(message, expectedConversationK
 
   // Confirm that ChatGPT actually added this message to the current conversation.
   // A click alone is not proof of delivery.
-  const normalize = (value) => String(value || "").replace(/\\s+/g, " ").trim();
-  const expectedFirstLine = normalize(message.split("\\n")[0]);
+  const normalize = (value) => String(value || "").replace(/\s+/g, " ").trim();
+  const expectedFirstLine = normalize(message.split("\n")[0]);
   const expectedInstructionUrl = "https://github.com/Vopseni/local-bridge-pc/blob/main/docs/ai-assistant-instructions.md";
   const deadline = Date.now() + 12000;
   while (Date.now() < deadline) {

@@ -4,7 +4,24 @@ const EXECUTOR_TIMEOUT_MS = 130_000;
 const COMPOSER_INSERTION_MAX_CHARS = 8_000;
 const COMPOSER_OVERFLOW_INSTRUCTION =
   "CLBPC: вывод терминала превышает лимит автоматической вставки 8 000 символов. Полный результат не передан в это сообщение, но остаётся доступен в Side Panel. Пожалуйста, попроси меня скопировать вывод из Side Panel и отправить его несколькими последовательными частями, каждая не более 8 000 символов. После получения всех частей анализируй их в исходном порядке, не пропуская строки.";
-const LOCAL_BRIDGE_ACTIVATION_MESSAGE = "Включи режим LocalBridge PC\n\nПрочитай полностью инструкцию для AI-ассистента и следуй ей в этом разговоре:\nhttps://github.com/Vopseni/local-bridge-pc/blob/main/docs/ai-assistant-instructions.md\n\nКраткие обязательные правила:\n- Команды для LocalBridge PC пиши на Bash и оформляй одним Markdown-блоком с языком bash.\n- Внутри CLB-блока оставляй только команды Bash; пояснения пиши вне блока.\n- Строки CLB-CODE-BEGIN и CLB-CODE-END должны быть точными, без комментариев и изменений; используй один и тот же UUID в обеих строках.\n- Не используй PowerShell или cmd вместо Bash.\n- Не утверждай, что команда выполнена, пока не получен и не проверен соответствующий CLB-RESULT.\n- Не открывай новый чат и не переключай разговор; работай только в этом текущем разговоре.";
+const LOCAL_BRIDGE_ACTIVATION_MESSAGE = `Включи режим LocalBridge PC
+
+Прочитай полностью инструкцию для AI-ассистента:
+https://github.com/Vopseni/local-bridge-pc/blob/main/docs/ai-assistant-instructions.md
+
+Следуй инструкции в этом разговоре.
+
+Обязательные правила:
+
+1. Выполняй команды LocalBridge PC только через Bash.
+2. Команды оформляй отдельным Markdown-блоком с языком bash.
+3. Внутри CLB-блока размещай только команды Bash. Пояснения пиши отдельно, вне блока.
+4. Строки CLB-CODE-BEGIN и CLB-CODE-END сохраняй без изменений и комментариев.
+5. Используй один и тот же UUID в маркерах BEGIN и END.
+6. Не используй PowerShell или cmd вместо Bash.
+7. Не заявляй о выполнении команды, пока не получен и не проверен соответствующий CLB-RESULT.
+8. Работай только в этом текущем разговоре.
+9. Не создавай новый чат и не переключай разговоры, вкладки или окна.`;
 
 function createClbResultBlock(response) {
   const resultId = "CLB-" + crypto.randomUUID();
@@ -136,7 +153,7 @@ function getConversationKeyFromUrl(url) {
 }
 
 // Runs in the already-active ChatGPT tab. It never navigates, focuses, or switches tabs.
-function sendActivationMessageInCurrentChat(message, expectedConversationKey) {
+async function sendActivationMessageInCurrentChat(message, expectedConversationKey) {
   const getCurrentConversationKey = () => {
     const match = location.pathname.match(/\/c\/([^/]+)/);
     return match ? "conversation:" + decodeURIComponent(match[1]) : "new-chat";
@@ -189,7 +206,26 @@ function sendActivationMessageInCurrentChat(message, expectedConversationKey) {
     return {sent:false,reason:"Текущий разговор или поле ввода изменились перед отправкой. Сообщение не отправлено."};
   }
   sendButton.click();
-  return {sent:true,conversationKey:expectedConversationKey};
+
+  // Confirm that ChatGPT actually added this message to the current conversation.
+  // A click alone is not proof of delivery.
+  const normalize = (value) => String(value || "").replace(/\\s+/g, " ").trim();
+  const expectedFirstLine = normalize(message.split("\\n")[0]);
+  const expectedInstructionUrl = "https://github.com/Vopseni/local-bridge-pc/blob/main/docs/ai-assistant-instructions.md";
+  const deadline = Date.now() + 12000;
+  while (Date.now() < deadline) {
+    if (getCurrentConversationKey() !== expectedConversationKey) {
+      return {sent:false,reason:"Разговор изменился после нажатия «Отправить». Не удалось подтвердить отправку в исходный разговор."};
+    }
+    const userMessages = Array.from(document.querySelectorAll('[data-message-author-role="user"]'));
+    const delivered = userMessages.some((element) => {
+      const content = normalize(element.innerText || element.textContent || "");
+      return content.includes(expectedFirstLine) && content.includes(expectedInstructionUrl);
+    });
+    if (delivered) return {sent:true,conversationKey:expectedConversationKey};
+    await new Promise((resolve) => setTimeout(resolve, 150));
+  }
+  return {sent:false,reason:"Кнопка отправки была нажата, но ChatGPT не подтвердил появление сообщения в разговоре за 12 секунд. Проверь чат перед повторным нажатием, чтобы не отправить дубликат."};
 }
 
 // Runs inside the original ChatGPT tab. It returns identifiers and lengths only,

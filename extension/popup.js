@@ -27,7 +27,7 @@ function insertTextIntoChatGPTComposer(resultText, expectedConversationKey) {
   const conversationMatch = location.pathname.match(/\/c\/([^/]+)/);
   const currentConversationKey = conversationMatch
     ? "conversation:" + decodeURIComponent(conversationMatch[1])
-    : null;
+    : "new-chat";
   if (!expectedConversationKey || currentConversationKey !== expectedConversationKey) {
     return { inserted: false, reason: "Исходный разговор изменился непосредственно перед вставкой" };
   }
@@ -130,7 +130,7 @@ function getConversationKeyFromUrl(url) {
     throw new Error("Исходная вкладка больше не открывает ChatGPT");
   }
   const match = parsedUrl.pathname.match(/\/c\/([^/]+)/);
-  if (!match) throw new Error("Не удалось однозначно определить ID исходного разговора ChatGPT");
+  if (!match) return "new-chat";
   return "conversation:" + decodeURIComponent(match[1]);
 }
 
@@ -138,8 +138,9 @@ function getConversationKeyFromUrl(url) {
 // never conversation text.
 function readConversationSnapshotInPage() {
   const match = location.pathname.match(/\/c\/([^/]+)/);
-  if (!match) throw new Error("Page Reader требует открытый разговор с идентификатором /c/…");
-  const conversationKey = "conversation:" + decodeURIComponent(match[1]);
+  const conversationKey = match
+    ? "conversation:" + decodeURIComponent(match[1])
+    : "new-chat";
   const nodes = Array.from(document.querySelectorAll(
     '[data-testid^="conversation-turn-"], [data-message-id]'
   ));
@@ -215,6 +216,85 @@ async function ensureSourceTabActive() {
   };
 }
 
+async function recoverFromFullContext(tabId) {
+  const detected = await chrome.scripting.executeScript({
+    target: { tabId },
+    func: function recoverFullContextInPage() {
+      const bodyText = document.body?.innerText || "";
+      if (!/Контекстное окно заполнено|context window is full/i.test(bodyText)) return { needed: false };
+      const normalize = (value) => String(value || "").replace(/\s+/gu, " ").trim().toLocaleLowerCase();
+      const buttons = Array.from(document.querySelectorAll("button, [role='button'], a"));
+      const button = buttons.find((element) => {
+        if (!element.getClientRects().length || element.disabled) return false;
+        const labels = [element.innerText, element.getAttribute("aria-label"),
+          element.getAttribute("title"), element.getAttribute("data-testid")].map(normalize);
+        return labels.some((label) =>
+          /^(новый чат|new chat)$/.test(label) || /create-new-chat|new-chat/.test(label)
+        );
+      });
+      if (!button) return { needed: true, clicked: false };
+      button.click();
+      return { needed: true, clicked: true };
+    }
+  });
+  const outcome = detected?.[0]?.result;
+  if (!outcome?.needed) return null;
+  if (!outcome.clicked) throw new Error("ChatGPT сообщил о заполненном контекстном окне, но кнопку «Новый чат» найти не удалось. Вывод сохранён в Side Panel.");
+  const deadline = Date.now() + 20_000;
+  let snapshot = null;
+  while (Date.now() < deadline) {
+    const tab = await chrome.tabs.get(tabId);
+    if (!tab?.url) throw new Error("Вкладка ChatGPT закрыта во время перехода в новый чат.");
+    const key = getConversationKeyFromUrl(tab.url);
+    const ready = await chrome.scripting.executeScript({
+      target: { tabId },
+      func: function inspectNewChatReady() {
+        const selectors = ["#prompt-textarea", '[data-testid="prompt-textarea"]',
+          '[contenteditable="true"][role="textbox"]', "textarea"];
+        const composer = selectors.flatMap((selector) => Array.from(document.querySelectorAll(selector)))
+          .find((element) => {
+            const style = window.getComputedStyle(element);
+            return style.display !== "none" && style.visibility !== "hidden" &&
+              element.getClientRects().length > 0 && !element.disabled && !element.readOnly;
+          });
+        return Boolean(composer);
+      }
+    });
+    if (ready?.[0]?.result) {
+      const captured = await chrome.scripting.executeScript({target:{tabId},func:readConversationSnapshotInPage});
+      snapshot = captured?.[0]?.result;
+      if (snapshot?.conversationKey === key) break;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 400));
+  }
+  if (!snapshot) throw new Error("После нажатия «Новый чат» поле ввода не стало доступно. Вывод сохранён в Side Panel.");
+  sourceTabContext.conversationKey = snapshot.conversationKey;
+  sourceTabContext.activityFingerprint = snapshot.activityFingerprint;
+  return snapshot;
+}
+
+async function refreshNewChatConversationKey(tabId) {
+  if (sourceTabContext?.conversationKey !== "new-chat") return;
+  const deadline = Date.now() + 10_000;
+  while (Date.now() < deadline) {
+    const tab = await chrome.tabs.get(tabId);
+    if (tab?.url) {
+      const key = getConversationKeyFromUrl(tab.url);
+      if (key !== "new-chat") {
+        const captured = await chrome.scripting.executeScript({target:{tabId},func:readConversationSnapshotInPage});
+        const snapshot = captured?.[0]?.result;
+        if (snapshot?.conversationKey === key) {
+          sourceTabContext.conversationKey = key;
+          sourceTabContext.activityFingerprint = snapshot.activityFingerprint;
+          return;
+        }
+      }
+    }
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  throw new Error("Не удалось подтвердить ID нового разговора после отправки первой части.");
+}
+
 async function insertResultIntoChatGPTComposer(tabId, resultBlock) {
   const injected = await chrome.scripting.executeScript({
     target: { tabId },
@@ -232,7 +312,7 @@ function inspectChatGPTComposerInPage(expectedConversationKey) {
   const conversationMatch = location.pathname.match(/\/c\/([^/]+)/);
   const currentConversationKey = conversationMatch
     ? "conversation:" + decodeURIComponent(conversationMatch[1])
-    : null;
+    : "new-chat";
   if (!expectedConversationKey || currentConversationKey !== expectedConversationKey) {
     return { found: false, hasText: false, textLength: 0, reason: "Исходный разговор изменился" };
   }
@@ -271,7 +351,7 @@ function clickChatGPTSendButtonInPage(expectedComposerMarker, expectedConversati
   const conversationMatch = location.pathname.match(/\/c\/([^/]+)/);
   const currentConversationKey = conversationMatch
     ? "conversation:" + decodeURIComponent(conversationMatch[1])
-    : null;
+    : "new-chat";
   if (!expectedConversationKey || currentConversationKey !== expectedConversationKey) {
     return { sent: false, reason: "Исходный разговор изменился непосредственно перед отправкой" };
   }
@@ -342,7 +422,7 @@ async function clickSendWithMarker(tabId, expectedComposerMarker, conversationKe
 
 function inspectTransferStateInPage(expectedConversationKey, partMarker, acknowledgementText) {
   const match = location.pathname.match(/\/c\/([^/]+)/);
-  const conversationKey = match ? "conversation:" + decodeURIComponent(match[1]) : null;
+  const conversationKey = match ? "conversation:" + decodeURIComponent(match[1]) : "new-chat";
   if (!expectedConversationKey || conversationKey !== expectedConversationKey) {
     return { valid: false, reason: "Исходный разговор изменился во время передачи частей" };
   }
@@ -558,6 +638,9 @@ async function sendOversizedResultInParts(parts, blockIds, approvedActivityFinge
       }
       await insertResultIntoChatGPTComposer(source.tabId, part.text);
       await clickSendWithMarker(source.tabId, part.marker, sourceTabContext.conversationKey);
+      if (sourceTabContext.conversationKey === "new-chat") {
+        await refreshNewChatConversationKey(source.tabId);
+      }
       sentParts += 1;
       nextResultPartIndex = sentParts;
       updateCopyButton();
@@ -615,7 +698,9 @@ async function insertAndMaybeSendResult(resultText, autoSend, blockIds) {
     updateCopyButton();
   }
 
-  const sourceCheck = await ensureSourceTabActive();
+  let sourceCheck = await ensureSourceTabActive();
+  const recovered = await recoverFromFullContext(sourceCheck.tabId);
+  if (recovered) sourceCheck = await ensureSourceTabActive();
   let approvedActivityFingerprint = sourceCheck.activityFingerprint;
   const composerText = tooLarge ? COMPOSER_OVERFLOW_INSTRUCTION : resultText;
 
@@ -1272,7 +1357,9 @@ async function executeCodeBlock(blockId) {
       : resultBlock;
 
     try {
-      const sourceCheck = await ensureSourceTabActive();
+      let sourceCheck = await ensureSourceTabActive();
+      const recovered = await recoverFromFullContext(sourceCheck.tabId);
+      if (recovered) sourceCheck = await ensureSourceTabActive();
       const insertion = await insertResultIntoChatGPTComposer(sourceCheck.tabId, composerText);
       if (exceedsComposerLimit) {
         statusElement.textContent += " — вывод превышает 8 000 символов (" +

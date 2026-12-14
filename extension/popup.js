@@ -4,34 +4,12 @@ const EXECUTOR_TIMEOUT_MS = 130_000;
 const COMPOSER_INSERTION_MAX_CHARS = 8_000;
 const COMPOSER_OVERFLOW_INSTRUCTION =
   "CLBPC: вывод терминала превышает лимит автоматической вставки 8 000 символов. Полный результат не передан в это сообщение, но остаётся доступен в Side Panel. Пожалуйста, попроси меня скопировать вывод из Side Panel и отправить его несколькими последовательными частями, каждая не более 8 000 символов. После получения всех частей анализируй их в исходном порядке, не пропуская строки.";
-function createLocalBridgeActivationMessage(pingResponse) {
-  const pingResult = {
-    status: pingResponse.status,
-    decision: pingResponse.decision,
-    result: pingResponse.result
-  };
+function createLocalBridgeActivationMessage() {
   return `**Включи режим LocalBridge PC.**
 
 **Пинг — Ок.**
-Результат проверки PING:
-\`\`\`json
-${JSON.stringify(pingResult, null, 2)}
-\`\`\`
 
-**Прочитай полностью инструкцию для AI-ассистента:**  
-[https://github.com/Vopseni/local-bridge-pc/blob/main/docs/ai-assistant-instructions.md](https://github.com/Vopseni/local-bridge-pc/blob/main/docs/ai-assistant-instructions.md)  
-**Следуй инструкции в этом разговоре (обязательные правила):**  
-1\\. Выполняй команды LocalBridge PC только через Bash. 
-2\\. Команды оформляй отдельным Markdown-блоком с языком bash. 
-3\\. Внутри CLB-блока размещай только команды Bash. Пояснения пиши отдельно, вне блока. 
-4\\. Строки CLB-CODE-BEGIN и CLB-CODE-END сохраняй без изменений и комментариев. 
-5\\. Используй один и тот же UUID в маркерах BEGIN и END. 
-6\\. Не используй PowerShell или cmd вместо Bash. 
-7\\. Не заявляй о выполнении команды, пока не получен и не проверен соответствующий CLB-RESULT. 
-8\\. Работай только в этом текущем разговоре. 
-9\\. Не создавай новый чат и не переключай разговоры, вкладки или окна.`;
-}
-
+**Прочитай полностью инструкцию для AI-ассистента:**  `;
 function createClbResultBlock(response) {
   const resultId = "CLB-" + crypto.randomUUID();
   const payload = {
@@ -195,13 +173,12 @@ async function sendActivationMessageInCurrentChat(message, expectedConversationK
     range.collapse(false);
     selection.removeAllRanges();
     selection.addRange(range);
-    let inserted = false;
     try {
-      inserted = document.execCommand("insertText", false, message);
+      document.execCommand("insertText", false, message);
     } catch (_) {
-      inserted = false;
+      // Verify the actual editor contents below; the command return value is not reliable.
     }
-    if (!inserted || readText().trim() !== message.trim()) {
+    if (readText().trim() !== message.trim()) {
       return {
         sent: false,
         reason: "ChatGPT не принял текст через штатный редактор. Отправка остановлена; видимый текст не будет отправлен в обход редактора."
@@ -1200,7 +1177,7 @@ async function activateLocalBridgePc() {
           error: pingResponse.error
         }));
     }
-    const activationMessage = createLocalBridgeActivationMessage(pingResponse);
+    const activationMessage = createLocalBridgeActivationMessage();
     statusElement.textContent = "PING — Ок. Проверяю текущий разговор ChatGPT…";
     const [tab] = await chrome.tabs.query({active:true,lastFocusedWindow:true});
     if(!tab?.id||!tab.url)throw new Error("Не удалось определить активную вкладку. Ничего не отправлено.");

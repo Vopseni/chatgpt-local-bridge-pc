@@ -24,7 +24,7 @@ function Invoke-WslText {
     return (($output | Out-String).Trim())
 }
 
-Write-Host 'CLB PC Native Messaging Host installer'
+Write-Host 'Local Bridge PC Native Messaging Host installer'
 Write-Host "WSL distribution: $WslDistribution"
 
 # Resolve the Linux home directory instead of assuming a Linux username.
@@ -62,7 +62,8 @@ if ($LASTEXITCODE -ne 0 -or -not $PythonExe -or -not (Test-Path -LiteralPath $Py
 }
 
 $WslHomeWindows = $WslHome.TrimEnd('/').Replace('/', '\')
-$WslNativeHostDir = "\\wsl.localhost\$WslDistribution$WslHomeWindows\chatgpt-local-bridge-pc\native_host"
+$WslProjectDirWindows = $WslProjectDir.TrimEnd('/').Replace('/', '\')
+$WslNativeHostDir = "\\wsl.localhost\$WslDistribution$WslProjectDirWindows\native_host"
 $WslHostSource = Join-Path $WslNativeHostDir 'host.py'
 $WslLauncherPath = Join-Path $WslNativeHostDir 'windows_launcher.cs'
 if (-not (Test-Path -LiteralPath $WslHostSource -PathType Leaf)) {

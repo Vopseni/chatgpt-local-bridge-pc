@@ -379,7 +379,7 @@ async function sendActivationMessageInCurrentChat(message, expectedConversationK
   }
 
   const normalizeMessage = (value) => String(value || "").replace(/\s+/g, " ").trim();
-  const expectedFirstLine = normalizeMessage(message.split("\n")[0]);
+  const expectedFirstLine = normalizeMessage(message.split("\n")[0].replace(/\*\*/g, ""));
   const expectedInstructionUrl = "https://github.com/Vopseni/local-bridge-pc/blob/main/docs/ai-assistant-instructions.md";
   const userMessagesBefore = Array.from(document.querySelectorAll('[data-message-author-role="user"]'));
   const baselineMessageCount = userMessagesBefore.length;

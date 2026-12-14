@@ -154,38 +154,60 @@ function getConversationKeyFromUrl(url) {
 // Runs in the already-active ChatGPT tab. It never navigates, focuses, or switches tabs.
 async function sendActivationMessageInCurrentChat(message, expectedConversationKey) {
   const getCurrentConversationKey = () => {
-    const match = location.pathname.match(/\/c\/([^/]+)/);
+    const match = location.pathname.match(/\\/c\\/([^/]+)/);
     return match ? "conversation:" + decodeURIComponent(match[1]) : "new-chat";
+  };
+  const diagnostics = {
+    conversationMatchedInitially: false,
+    composerFound: false,
+    composerKind: null,
+    composerTextVerified: false,
+    sendButtonFound: false,
+    sendButtonTestId: null,
+    sendButtonAriaLabel: null,
+    sendButtonInitiallyDisabled: null,
+    sendAttempted: false,
+    sendClickDispatched: false,
+    composerLengthAfterAttempt: null,
+    sendButtonDisabledAfterAttempt: null,
+    newUserMessageCount: null,
+    matchingMessageFound: false
   };
   if (!expectedConversationKey || expectedConversationKey === "new-chat" ||
       getCurrentConversationKey() !== expectedConversationKey) {
-    return { sent: false, reason: "Не удалось подтвердить текущий открытый разговор. Ничего не отправлено." };
+    return { sent: false, sendAttempted: false, diagnostics,
+      reason: "Не удалось подтвердить текущий открытый разговор. Ничего не отправлено." };
   }
+  diagnostics.conversationMatchedInitially = true;
+
   const selectors = ["#prompt-textarea",'[data-testid="prompt-textarea"]','[contenteditable="true"][role="textbox"]',"textarea"];
   let composer = null;
+  let composerSelector = null;
   for (const selector of selectors) {
     composer = Array.from(document.querySelectorAll(selector)).find((element) => {
       const style = window.getComputedStyle(element);
       return style.display !== "none" && style.visibility !== "hidden" &&
         element.getClientRects().length > 0 && !element.disabled && !element.readOnly;
     });
-    if (composer) break;
+    if (composer) {
+      composerSelector = selector;
+      break;
+    }
   }
-  if (!composer) return { sent: false, reason: "Поле ввода текущего разговора не найдено. Ничего не отправлено." };
+  if (!composer) return { sent: false, sendAttempted: false, diagnostics,
+    reason: "Поле ввода текущего разговора не найдено. Ничего не отправлено." };
+  diagnostics.composerFound = true;
   const editable = composer.isContentEditable || composer.getAttribute("contenteditable") === "true";
+  diagnostics.composerKind = editable ? "contenteditable" : "textarea";
   const readText = () => editable
     ? String(composer.innerText || composer.textContent || "")
     : String(composer.value || "");
-  const matchesMessage = () => {
-    const actual = readText().replace(/\r\n?/g, "\n");
-    const expected = String(message).replace(/\r\n?/g, "\n");
-    return editable
-      ? actual.replace(/\n/g, "").trim() === expected.replace(/\n/g, "").trim()
-      : actual.trim() === expected.trim();
-  };
+  const normalizeComposer = (value) => String(value || "").replace(/\\r\\n?/g, "\\n").replace(/\\n/g, "").trim();
   if (readText().trim()) {
-    return { sent: false, reason: "Поле ввода уже содержит текст. Он сохранён без изменений; очисти или отправь черновик и повтори." };
+    return { sent: false, sendAttempted: false, diagnostics,
+      reason: "Поле ввода уже содержит текст. Черновик сохранён без изменений; отправка остановлена." };
   }
+
   composer.focus();
   if (editable) {
     const selection = window.getSelection();
@@ -202,39 +224,27 @@ async function sendActivationMessageInCurrentChat(message, expectedConversationK
       execCommandError = String(error?.message || error);
     }
     const editorTextAfterInsert = readText();
-    if (!matchesMessage()) {
-      const active = document.activeElement;
+    if (normalizeComposer(editorTextAfterInsert) !== normalizeComposer(message)) {
       return {
         sent: false,
-        reason: "ChatGPT не принял текст через штатный редактор. Диагностика: " + JSON.stringify({
-          tag: composer.tagName,
-          id: composer.id || null,
-          testId: composer.getAttribute("data-testid"),
-          role: composer.getAttribute("role"),
-          contenteditable: composer.getAttribute("contenteditable"),
-          isContentEditable: composer.isContentEditable,
+        sendAttempted: false,
+        diagnostics: {
+          ...diagnostics,
+          composerSelector,
           execCommandResult,
           execCommandError,
-          beforeLength: 0,
-          afterLength: editorTextAfterInsert.length,
+          composerLengthAfterInsert: editorTextAfterInsert.length,
           expectedLength: message.length,
-          actualWithoutNewlines: editorTextAfterInsert.replace(/\\r?\\n/g, "").length,
-          expectedWithoutNewlines: message.replace(/\\r?\\n/g, "").length,
-          normalizedMatch: matchesMessage(),
-          actualCharacterCodes: Array.from(editorTextAfterInsert.replace(/\\r?\\n/g, "")).slice(0, 40).map((character) => character.codePointAt(0)),
-          expectedCharacterCodes: Array.from(message.replace(/\\r?\\n/g, "")).slice(0, 40).map((character) => character.codePointAt(0)),
-          activeElementIsComposer: active === composer,
-          selectionInsideComposer: Boolean(selection?.anchorNode && composer.contains(selection.anchorNode))
-        }) + ". Отправка остановлена; обход редактора запрещён."
+          normalizedLengthMatch: normalizeComposer(editorTextAfterInsert).length === normalizeComposer(message).length
+        },
+        reason: "ChatGPT не принял полный текст через штатный редактор. Отправка не предпринималась."
       };
     }
   } else {
-    const valueSetter = Object.getOwnPropertyDescriptor(
-      window.HTMLTextAreaElement.prototype,
-      "value"
-    )?.set;
+    const valueSetter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")?.set;
     if (!valueSetter) {
-      return { sent: false, reason: "Не найден штатный способ ввода текста в поле ChatGPT. Отправка остановлена." };
+      return { sent: false, sendAttempted: false, diagnostics,
+        reason: "Не найден штатный способ ввода текста. Отправка не предпринималась." };
     }
     valueSetter.call(composer, message);
   }
@@ -243,9 +253,13 @@ async function sendActivationMessageInCurrentChat(message, expectedConversationK
     inputType: "insertText",
     data: message
   }));
-  if (getCurrentConversationKey() !== expectedConversationKey || !matchesMessage()) {
-    return { sent:false,reason:"Проверка разговора или текста не пройдена. Сообщение не отправлено." };
+  if (getCurrentConversationKey() !== expectedConversationKey ||
+      normalizeComposer(readText()) !== normalizeComposer(message)) {
+    return { sent: false, sendAttempted: false, diagnostics,
+      reason: "Проверка разговора или текста не пройдена. Отправка не предпринималась." };
   }
+  diagnostics.composerTextVerified = true;
+
   const isVisibleEnabled = (element) => {
     if (!element || !element.getClientRects().length || element.disabled ||
         element.getAttribute("aria-disabled") === "true") return false;
@@ -266,42 +280,73 @@ async function sendActivationMessageInCurrentChat(message, expectedConversationK
     sendButton = Array.from((form || document).querySelectorAll(selector)).find(isVisibleEnabled);
     if (sendButton) break;
   }
-  if (!sendButton && form) {
-    const submitButtons = Array.from(form.querySelectorAll('button[type="submit"], button:not([type])'))
-      .filter(isVisibleEnabled);
-    if (submitButtons.length === 1) sendButton = submitButtons[0];
+  if (!sendButton) {
+    return { sent: false, sendAttempted: false, diagnostics,
+      reason: "Текст подготовлен и проверен, но штатная кнопка отправки не найдена. Нажатие и отправка не предпринимались." };
   }
-  if (getCurrentConversationKey() !== expectedConversationKey || !matchesMessage()) {
-    return { sent: false, reason: "Текущий разговор или поле ввода изменились перед отправкой. Сообщение не отправлено." };
-  }
-  if (sendButton) {
-    sendButton.click();
-  } else if (form && typeof form.requestSubmit === "function") {
-    // Use the composer’s own form submission path; never submit an unrelated form.
-    form.requestSubmit();
-  } else {
-    return { sent: false, reason: "Текст подготовлен, но кнопка отправки и форма текущего поля ввода не найдены. Ничего не отправлено." };
+  diagnostics.sendButtonFound = true;
+  diagnostics.sendButtonTestId = sendButton.getAttribute("data-testid");
+  diagnostics.sendButtonAriaLabel = sendButton.getAttribute("aria-label");
+  diagnostics.sendButtonInitiallyDisabled = Boolean(sendButton.disabled) ||
+    sendButton.getAttribute("aria-disabled") === "true";
+
+  if (getCurrentConversationKey() !== expectedConversationKey ||
+      normalizeComposer(readText()) !== normalizeComposer(message) ||
+      !isVisibleEnabled(sendButton)) {
+    return { sent: false, sendAttempted: false, diagnostics,
+      reason: "Перед нажатием изменились разговор, текст или состояние кнопки. Отправка не предпринималась." };
   }
 
-  // Confirm that ChatGPT actually added this message to the current conversation.
-  // A click alone is not proof of delivery.
-  const normalize = (value) => String(value || "").replace(/\s+/g, " ").trim();
-  const expectedFirstLine = normalize(message.split("\n")[0]);
+  const normalizeMessage = (value) => String(value || "").replace(/\\s+/g, " ").trim();
+  const expectedFirstLine = normalizeMessage(message.split("\\n")[0]);
   const expectedInstructionUrl = "https://github.com/Vopseni/local-bridge-pc/blob/main/docs/ai-assistant-instructions.md";
+  const userMessagesBefore = Array.from(document.querySelectorAll('[data-message-author-role="user"]'));
+  const baselineMessageCount = userMessagesBefore.length;
+  const baselineMessageIds = new Set(userMessagesBefore.map((element) =>
+    element.getAttribute("data-message-id") || element.getAttribute("data-testid") || ""
+  ));
+
+  diagnostics.sendAttempted = true;
+  try {
+    sendButton.click();
+    diagnostics.sendClickDispatched = true;
+  } catch (error) {
+    return { sent: false, sendAttempted: true, diagnostics,
+      reason: "Вызов штатной кнопки отправки завершился ошибкой: " + String(error?.message || error) };
+  }
+
   const deadline = Date.now() + 12000;
   while (Date.now() < deadline) {
     if (getCurrentConversationKey() !== expectedConversationKey) {
-      return {sent:false,reason:"Разговор изменился после нажатия «Отправить». Не удалось подтвердить отправку в исходный разговор."};
+      return { sent: false, sendAttempted: true, diagnostics,
+        reason: "После попытки отправки изменился разговор. Результат отправки не подтверждён." };
     }
     const userMessages = Array.from(document.querySelectorAll('[data-message-author-role="user"]'));
-    const delivered = userMessages.some((element) => {
-      const content = normalize(element.innerText || element.textContent || "");
+    const newUserMessages = userMessages.filter((element) => {
+      const id = element.getAttribute("data-message-id") || element.getAttribute("data-testid") || "";
+      return !baselineMessageIds.has(id);
+    });
+    diagnostics.newUserMessageCount = Math.max(0, userMessages.length - baselineMessageCount);
+    const delivered = newUserMessages.some((element) => {
+      const content = normalizeMessage(element.innerText || element.textContent || "");
       return content.includes(expectedFirstLine) && content.includes(expectedInstructionUrl);
     });
-    if (delivered) return {sent:true,conversationKey:expectedConversationKey};
+    diagnostics.matchingMessageFound = delivered;
+    diagnostics.composerLengthAfterAttempt = readText().length;
+    diagnostics.sendButtonDisabledAfterAttempt = Boolean(sendButton.disabled) ||
+      sendButton.getAttribute("aria-disabled") === "true";
+    if (delivered) {
+      return { sent: true, sendAttempted: true, conversationKey: expectedConversationKey, diagnostics };
+    }
     await new Promise((resolve) => setTimeout(resolve, 150));
   }
-  return {sent:false,reason:"Кнопка отправки была нажата, но ChatGPT не подтвердил появление сообщения в разговоре за 12 секунд. Проверь чат перед повторным нажатием, чтобы не отправить дубликат."};
+
+  return {
+    sent: false,
+    sendAttempted: true,
+    diagnostics,
+    reason: "Попытка вызова штатной кнопки отправки выполнена, но появление сообщения в текущем разговоре за 12 секунд не подтверждено. Это не доказывает, что кнопка сработала. Не нажимай повторно, пока не проверишь чат."
+  };
 }
 
 // Runs inside the original ChatGPT tab. It returns identifiers and lengths only,

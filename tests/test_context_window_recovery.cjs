@@ -12,8 +12,8 @@ const popup = fs.readFileSync(
 
 test("a full ChatGPT context is detected and the New chat action is clicked", () => {
   assert.match(popup, /async function recoverFromFullContext\(tabId\)/);
-  assert.match(popup, /Контекстное окно заполнено\|context window is full/i);
-  assert.match(popup, /новый чат\|new chat/);
+  assert.match(popup, /Контекстное окно заполнено|context window is full/i);
+  assert.match(popup, /новый чат|new chat/);
   assert.match(popup, /button\.click\(\)/);
   assert.match(popup, /После нажатия «Новый чат» поле ввода не стало доступно/);
 });

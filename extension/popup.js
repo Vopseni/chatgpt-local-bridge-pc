@@ -333,7 +333,20 @@ async function sendActivationMessageInCurrentChat(message, expectedConversationK
     return null;
   };
 
+  // ChatGPT swaps the empty-composer voice control for the send control
+  // asynchronously after processing the inserted input. Do not inspect only
+  // the pre-transition DOM: poll the live composer scope and re-query each time.
   let sendButton = findSendButton();
+  const sendControlDeadline = Date.now() + 3000;
+  while (!sendButton && Date.now() < sendControlDeadline) {
+    if (getCurrentConversationKey() !== expectedConversationKey ||
+        normalizeComposer(readText()) !== normalizeComposer(expectedEditorText)) {
+      return { sent: false, sendAttempted: false, diagnostics,
+        reason: "До появления кнопки отправки изменились разговор или текст. Отправка не предпринималась." };
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    sendButton = findSendButton();
+  }
   if (!sendButton) {
     return { sent: false, sendAttempted: false, diagnostics: {
       ...diagnostics,

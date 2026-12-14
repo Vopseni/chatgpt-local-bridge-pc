@@ -4,20 +4,33 @@ const EXECUTOR_TIMEOUT_MS = 130_000;
 const COMPOSER_INSERTION_MAX_CHARS = 8_000;
 const COMPOSER_OVERFLOW_INSTRUCTION =
   "CLBPC: вывод терминала превышает лимит автоматической вставки 8 000 символов. Полный результат не передан в это сообщение, но остаётся доступен в Side Panel. Пожалуйста, попроси меня скопировать вывод из Side Panel и отправить его несколькими последовательными частями, каждая не более 8 000 символов. После получения всех частей анализируй их в исходном порядке, не пропуская строки.";
-const LOCAL_BRIDGE_ACTIVATION_MESSAGE = `**Включи режим LocalBridge PC.**
+function createLocalBridgeActivationMessage(pingResponse) {
+  const pingResult = {
+    status: pingResponse.status,
+    decision: pingResponse.decision,
+    result: pingResponse.result
+  };
+  return \`**Включи режим LocalBridge PC.**
+
+**Пинг — Ок.**
+Результат проверки PING:
+\`\`\`json
+\${JSON.stringify(pingResult, null, 2)}
+\`\`\`
 
 **Прочитай полностью инструкцию для AI-ассистента:**  
 [https://github.com/Vopseni/local-bridge-pc/blob/main/docs/ai-assistant-instructions.md](https://github.com/Vopseni/local-bridge-pc/blob/main/docs/ai-assistant-instructions.md)  
 **Следуй инструкции в этом разговоре (обязательные правила):**  
-1\. Выполняй команды LocalBridge PC только через Bash. 
-2\. Команды оформляй отдельным Markdown-блоком с языком bash. 
-3\. Внутри CLB-блока размещай только команды Bash. Пояснения пиши отдельно, вне блока. 
-4\. Строки CLB-CODE-BEGIN и CLB-CODE-END сохраняй без изменений и комментариев. 
-5\. Используй один и тот же UUID в маркерах BEGIN и END. 
-6\. Не используй PowerShell или cmd вместо Bash. 
-7\. Не заявляй о выполнении команды, пока не получен и не проверен соответствующий CLB-RESULT. 
-8\. Работай только в этом текущем разговоре. 
-9\. Не создавай новый чат и не переключай разговоры, вкладки или окна.`;
+1\\. Выполняй команды LocalBridge PC только через Bash. 
+2\\. Команды оформляй отдельным Markdown-блоком с языком bash. 
+3\\. Внутри CLB-блока размещай только команды Bash. Пояснения пиши отдельно, вне блока. 
+4\\. Строки CLB-CODE-BEGIN и CLB-CODE-END сохраняй без изменений и комментариев. 
+5\\. Используй один и тот же UUID в маркерах BEGIN и END. 
+6\\. Не используй PowerShell или cmd вместо Bash. 
+7\\. Не заявляй о выполнении команды, пока не получен и не проверен соответствующий CLB-RESULT. 
+8\\. Работай только в этом текущем разговоре. 
+9\\. Не создавай новый чат и не переключай разговоры, вкладки или окна.\`;
+}
 
 function createClbResultBlock(response) {
   const resultId = "CLB-" + crypto.randomUUID();
@@ -1149,8 +1162,25 @@ function sendNativeRequest(request, timeoutMs = NATIVE_TIMEOUT_MS) {
 
 async function activateLocalBridgePc() {
   setActionButtonsDisabled(true);
-  statusElement.textContent = "Проверяю текущий разговор ChatGPT…";
+  statusElement.textContent = "LocalBridge PC: выполняю предварительную проверку PING…";
   try {
+    const pingRequest = createRequest("PING");
+    const pingResponse = await sendNativeRequest(pingRequest);
+    setConnectionStatus(true);
+    if (pingResponse.status !== "COMPLETED" ||
+        pingResponse.decision !== "AUTO_ALLOW" ||
+        pingResponse.result?.pong !== true ||
+        pingResponse.error !== null) {
+      throw new Error("Проверка PING не пройдена. Активация остановлена, сообщение не отправлено. Ответ: " +
+        JSON.stringify({
+          status: pingResponse.status,
+          decision: pingResponse.decision,
+          result: pingResponse.result,
+          error: pingResponse.error
+        }));
+    }
+    const activationMessage = createLocalBridgeActivationMessage(pingResponse);
+    statusElement.textContent = "PING — Ок. Проверяю текущий разговор ChatGPT…";
     const [tab] = await chrome.tabs.query({active:true,lastFocusedWindow:true});
     if(!tab?.id||!tab.url)throw new Error("Не удалось определить активную вкладку. Ничего не отправлено.");
     const conversationKey=getConversationKeyFromUrl(tab.url);
@@ -1160,7 +1190,7 @@ async function activateLocalBridgePc() {
       throw new Error("Активная вкладка или разговор изменились. Ничего не отправлено.");
     }
     const injected=await chrome.scripting.executeScript({
-      target:{tabId:tab.id},func:sendActivationMessageInCurrentChat,args:[LOCAL_BRIDGE_ACTIVATION_MESSAGE,conversationKey]
+      target:{tabId:tab.id},func:sendActivationMessageInCurrentChat,args:[activationMessage,conversationKey]
     });
     const outcome=injected?.[0]?.result;
     if(!outcome?.sent||outcome.conversationKey!==conversationKey)throw new Error(outcome?.reason||"Не удалось подтвердить отправку в текущий разговор.");

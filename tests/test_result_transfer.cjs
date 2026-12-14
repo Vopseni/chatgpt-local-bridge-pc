@@ -49,7 +49,7 @@ test("next-part acknowledgement accepts only the expected short response", () =>
 });
 
 
-test("transfer acknowledgement inspection searches the live document, not only a cloned main subtree", () => {
+test("transfer acknowledgement requires a new exact assistant reply after the marked user message", () => {
   const popupSource = fs.readFileSync(
     path.join(__dirname, "..", "extension", "popup.js"),
     "utf8"
@@ -60,10 +60,28 @@ test("transfer acknowledgement inspection searches the live document, not only a
   const inspectSource = popupSource.slice(start, end);
 
   assert.ok(inspectSource.includes('document.querySelectorAll("body *")'));
-  assert.ok(inspectSource.includes("markerCandidates"));
-  assert.ok(inspectSource.includes('.replace(/\\s+/gu, " ")'));
-  assert.ok(inspectSource.includes("acknowledgementCandidates"));
-  assert.ok(inspectSource.includes("compareDocumentPosition"));
-  assert.ok(inspectSource.includes("markerElementTag"));
-  assert.ok(inspectSource.includes("acknowledgementElementTag"));
+  assert.ok(inspectSource.includes('data-message-author-role="user"'));
+  assert.ok(inspectSource.includes('data-message-author-role="assistant"'));
+  assert.ok(inspectSource.includes("baselineAssistantMessageCount"));
+  assert.ok(inspectSource.includes("assistantMessagesAfterPart"));
+  assert.ok(inspectSource.includes("newAssistantMessages"));
+  assert.ok(inspectSource.includes("acknowledgementMessage"));
+  assert.ok(inspectSource.includes("assistantMessages.length > baselineCount"));
+  assert.ok(inspectSource.includes("exactAcknowledgementMatch"));
+});
+
+test("Page Reader preserves an already prepared manual transfer queue", () => {
+  const popupSource = fs.readFileSync(
+    path.join(__dirname, "..", "extension", "popup.js"),
+    "utf8"
+  );
+  const start = popupSource.indexOf("async function runPageReader(");
+  const end = popupSource.indexOf("\nasync function runCombinedWorkflow(", start);
+  assert.ok(start >= 0 && end > start, "Page Reader function must exist");
+  const readerSource = popupSource.slice(start, end);
+
+  assert.ok(readerSource.includes("const preservePreparedResult = resultParts.length > 0"));
+  assert.match(readerSource, /if\s*\(!preservePreparedResult\)\s*\{\s*resultElement\.textContent = ""/);
+  assert.match(readerSource, /if\s*\(!preservePreparedResult\)\s*\{\s*resultElement\.textContent = JSON\.stringify/);
+  assert.ok(readerSource.includes("if (!preservePreparedResult) resultElement.textContent = error.message"));
 });

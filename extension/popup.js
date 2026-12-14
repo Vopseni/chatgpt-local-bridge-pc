@@ -27,7 +27,7 @@ function insertTextIntoChatGPTComposer(resultText, expectedConversationKey) {
   const conversationMatch = location.pathname.match(/\/c\/([^/]+)/);
   const currentConversationKey = conversationMatch
     ? "conversation:" + decodeURIComponent(conversationMatch[1])
-    : null;
+    : "new-chat";
   if (!expectedConversationKey || currentConversationKey !== expectedConversationKey) {
     return { inserted: false, reason: "Исходный разговор изменился непосредственно перед вставкой" };
   }
@@ -130,7 +130,7 @@ function getConversationKeyFromUrl(url) {
     throw new Error("Исходная вкладка больше не открывает ChatGPT");
   }
   const match = parsedUrl.pathname.match(/\/c\/([^/]+)/);
-  if (!match) throw new Error("Не удалось однозначно определить ID исходного разговора ChatGPT");
+  if (!match) return "new-chat";
   return "conversation:" + decodeURIComponent(match[1]);
 }
 
@@ -138,8 +138,9 @@ function getConversationKeyFromUrl(url) {
 // never conversation text.
 function readConversationSnapshotInPage() {
   const match = location.pathname.match(/\/c\/([^/]+)/);
-  if (!match) throw new Error("Page Reader требует открытый разговор с идентификатором /c/…");
-  const conversationKey = "conversation:" + decodeURIComponent(match[1]);
+  const conversationKey = match
+    ? "conversation:" + decodeURIComponent(match[1])
+    : "new-chat";
   const nodes = Array.from(document.querySelectorAll(
     '[data-testid^="conversation-turn-"], [data-message-id]'
   ));
@@ -215,6 +216,85 @@ async function ensureSourceTabActive() {
   };
 }
 
+async function recoverFromFullContext(tabId) {
+  const detected = await chrome.scripting.executeScript({
+    target: { tabId },
+    func: function recoverFullContextInPage() {
+      const bodyText = document.body?.innerText || "";
+      if (!/Контекстное окно заполнено|context window is full/i.test(bodyText)) return { needed: false };
+      const normalize = (value) => String(value || "").replace(/\s+/gu, " ").trim().toLocaleLowerCase();
+      const buttons = Array.from(document.querySelectorAll("button, [role='button'], a"));
+      const button = buttons.find((element) => {
+        if (!element.getClientRects().length || element.disabled) return false;
+        const labels = [element.innerText, element.getAttribute("aria-label"),
+          element.getAttribute("title"), element.getAttribute("data-testid")].map(normalize);
+        return labels.some((label) =>
+          /^(новый чат|new chat)$/.test(label) || /create-new-chat|new-chat/.test(label)
+        );
+      });
+      if (!button) return { needed: true, clicked: false };
+      button.click();
+      return { needed: true, clicked: true };
+    }
+  });
+  const outcome = detected?.[0]?.result;
+  if (!outcome?.needed) return null;
+  if (!outcome.clicked) throw new Error("ChatGPT сообщил о заполненном контекстном окне, но кнопку «Новый чат» найти не удалось. Вывод сохранён в Side Panel.");
+  const deadline = Date.now() + 20_000;
+  let snapshot = null;
+  while (Date.now() < deadline) {
+    const tab = await chrome.tabs.get(tabId);
+    if (!tab?.url) throw new Error("Вкладка ChatGPT закрыта во время перехода в новый чат.");
+    const key = getConversationKeyFromUrl(tab.url);
+    const ready = await chrome.scripting.executeScript({
+      target: { tabId },
+      func: function inspectNewChatReady() {
+        const selectors = ["#prompt-textarea", '[data-testid="prompt-textarea"]',
+          '[contenteditable="true"][role="textbox"]', "textarea"];
+        const composer = selectors.flatMap((selector) => Array.from(document.querySelectorAll(selector)))
+          .find((element) => {
+            const style = window.getComputedStyle(element);
+            return style.display !== "none" && style.visibility !== "hidden" &&
+              element.getClientRects().length > 0 && !element.disabled && !element.readOnly;
+          });
+        return Boolean(composer);
+      }
+    });
+    if (ready?.[0]?.result) {
+      const captured = await chrome.scripting.executeScript({target:{tabId},func:readConversationSnapshotInPage});
+      snapshot = captured?.[0]?.result;
+      if (snapshot?.conversationKey === key) break;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 400));
+  }
+  if (!snapshot) throw new Error("После нажатия «Новый чат» поле ввода не стало доступно. Вывод сохранён в Side Panel.");
+  sourceTabContext.conversationKey = snapshot.conversationKey;
+  sourceTabContext.activityFingerprint = snapshot.activityFingerprint;
+  return snapshot;
+}
+
+async function refreshNewChatConversationKey(tabId) {
+  if (sourceTabContext?.conversationKey !== "new-chat") return;
+  const deadline = Date.now() + 10_000;
+  while (Date.now() < deadline) {
+    const tab = await chrome.tabs.get(tabId);
+    if (tab?.url) {
+      const key = getConversationKeyFromUrl(tab.url);
+      if (key !== "new-chat") {
+        const captured = await chrome.scripting.executeScript({target:{tabId},func:readConversationSnapshotInPage});
+        const snapshot = captured?.[0]?.result;
+        if (snapshot?.conversationKey === key) {
+          sourceTabContext.conversationKey = key;
+          sourceTabContext.activityFingerprint = snapshot.activityFingerprint;
+          return;
+        }
+      }
+    }
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  throw new Error("Не удалось подтвердить ID нового разговора после отправки первой части.");
+}
+
 async function insertResultIntoChatGPTComposer(tabId, resultBlock) {
   const injected = await chrome.scripting.executeScript({
     target: { tabId },
@@ -232,7 +312,7 @@ function inspectChatGPTComposerInPage(expectedConversationKey) {
   const conversationMatch = location.pathname.match(/\/c\/([^/]+)/);
   const currentConversationKey = conversationMatch
     ? "conversation:" + decodeURIComponent(conversationMatch[1])
-    : null;
+    : "new-chat";
   if (!expectedConversationKey || currentConversationKey !== expectedConversationKey) {
     return { found: false, hasText: false, textLength: 0, reason: "Исходный разговор изменился" };
   }
@@ -271,7 +351,7 @@ function clickChatGPTSendButtonInPage(expectedComposerMarker, expectedConversati
   const conversationMatch = location.pathname.match(/\/c\/([^/]+)/);
   const currentConversationKey = conversationMatch
     ? "conversation:" + decodeURIComponent(conversationMatch[1])
-    : null;
+    : "new-chat";
   if (!expectedConversationKey || currentConversationKey !== expectedConversationKey) {
     return { sent: false, reason: "Исходный разговор изменился непосредственно перед отправкой" };
   }
@@ -340,24 +420,29 @@ async function clickSendWithMarker(tabId, expectedComposerMarker, conversationKe
   return outcome;
 }
 
-function inspectTransferStateInPage(expectedConversationKey, partMarker, acknowledgementText) {
+function inspectTransferStateInPage(
+  expectedConversationKey,
+  partMarker,
+  acknowledgementText,
+  baselineAssistantMessageCount
+) {
   const match = location.pathname.match(/\/c\/([^/]+)/);
-  const conversationKey = match ? "conversation:" + decodeURIComponent(match[1]) : null;
+  const conversationKey = match
+    ? "conversation:" + decodeURIComponent(match[1])
+    : "new-chat";
+
   if (!expectedConversationKey || conversationKey !== expectedConversationKey) {
     return { valid: false, reason: "Исходный разговор изменился во время передачи частей" };
   }
 
-  // ChatGPT can render message content outside the cloned <main> subtree or
-  // with different message-role attributes. Inspect the live document and
-  // locate the exact marker/acknowledgement by rendered text instead.
   const main = document.querySelector("main");
   const mainClone = main?.cloneNode(true);
+
   if (mainClone) {
     mainClone.querySelectorAll(
       '#prompt-textarea, [data-testid="prompt-textarea"], [contenteditable="true"][role="textbox"], textarea'
     ).forEach((element) => {
-      const form = element.closest("form");
-      (form || element).remove();
+      (element.closest("form") || element).remove();
     });
   }
 
@@ -366,6 +451,7 @@ function inspectTransferStateInPage(expectedConversationKey, partMarker, acknowl
   const activityNodes = Array.from(document.querySelectorAll(
     '[data-testid^="conversation-turn-"], [data-message-id]'
   ));
+
   const activity = activityNodes.map((element) => [
     element.getAttribute("data-testid") || "",
     element.getAttribute("data-message-id") || "",
@@ -373,11 +459,13 @@ function inspectTransferStateInPage(expectedConversationKey, partMarker, acknowl
     element.getAttribute("data-message-author-role") || "",
     (element.innerText || element.textContent || "").length
   ]);
+
   let conversationHash = 2166136261;
   for (let index = 0; index < conversationText.length; index += 1) {
     conversationHash ^= conversationText.charCodeAt(index);
     conversationHash = Math.imul(conversationHash, 16777619);
   }
+
   const activityFingerprint = JSON.stringify({
     nodes: activity,
     conversationTextLength: conversationText.length,
@@ -386,53 +474,71 @@ function inspectTransferStateInPage(expectedConversationKey, partMarker, acknowl
 
   const normalize = (value) => String(value || "")
     .replace(/\s+/gu, " ").trim().toLocaleLowerCase();
+
   const marker = normalize(partMarker);
   const acknowledgement = normalize(acknowledgementText);
+
   const renderedElements = Array.from(document.querySelectorAll("body *")).filter((element) => {
     if (!element.getClientRects().length) return false;
-    if (element.closest('#prompt-textarea, [data-testid="prompt-textarea"], [contenteditable="true"][role="textbox"], textarea')) {
-      return false;
-    }
+    if (element.closest(
+      '#prompt-textarea, [data-testid="prompt-textarea"], [contenteditable="true"][role="textbox"], textarea'
+    )) return false;
     return true;
   });
-  const markerCandidates = marker ? renderedElements.filter((element) =>
-    normalize(element.innerText || element.textContent).includes(marker)
-  ) : [];
+
+  const markerCandidates = marker
+    ? renderedElements.filter((element) =>
+        normalize(element.innerText || element.textContent).includes(marker))
+    : [];
+
   markerCandidates.sort((left, right) =>
     (left.innerText || left.textContent || "").length -
     (right.innerText || right.textContent || "").length
   );
+
   const markerElement = markerCandidates[0] || null;
+  const userMessages = Array.from(document.querySelectorAll(
+    '[data-message-author-role="user"]'
+  ));
+  const assistantMessages = Array.from(document.querySelectorAll(
+    '[data-message-author-role="assistant"]'
+  ));
 
-  const acknowledgementCandidates = acknowledgement ? renderedElements.filter((element) =>
+  const userMessage = userMessages.find((element) =>
+    marker && normalize(element.innerText || element.textContent).includes(marker)
+  ) || null;
+
+  const assistantMessagesAfterPart = userMessage
+    ? assistantMessages.filter((element) =>
+        Boolean(userMessage.compareDocumentPosition(element) & 4))
+    : [];
+
+  const newAssistantMessages = assistantMessagesAfterPart.filter((element) => {
+    const text = normalize(element.innerText || element.textContent);
+    return text.length > 0;
+  });
+
+  const acknowledgementMessage = newAssistantMessages.find((element) =>
     normalize(element.innerText || element.textContent) === acknowledgement
-  ) : [];
-  acknowledgementCandidates.sort((left, right) =>
-    (left.innerText || left.textContent || "").length -
-    (right.innerText || right.textContent || "").length
-  );
-  const acknowledgementElement = acknowledgementCandidates[0] || null;
+  ) || null;
+
+  const baselineCount = Number.isInteger(baselineAssistantMessageCount)
+    ? baselineAssistantMessageCount
+    : assistantMessages.length;
+
   const acknowledgementAfterPart = Boolean(
-    markerElement && acknowledgementElement &&
-    (markerElement === acknowledgementElement ||
-      Boolean(markerElement.compareDocumentPosition(acknowledgementElement) & 4))
+    userMessage &&
+    acknowledgementMessage &&
+    assistantMessages.length > baselineCount
   );
 
-  const userMessageCount = document.querySelectorAll('[data-message-author-role="user"]').length;
-  const assistantMessageCount = document.querySelectorAll('[data-message-author-role="assistant"]').length;
-  const markerMessageCount = markerCandidates.filter((element) =>
-    element.matches('[data-message-author-role="user"], [data-testid^="conversation-turn-"], [data-message-id]')
-  ).length;
-  const assistantMessagesAfterPart = markerElement
-    ? Array.from(document.querySelectorAll('[data-message-author-role="assistant"]'))
-      .filter((element) => Boolean(markerElement.compareDocumentPosition(element) & 4)).length
-    : 0;
   const stopSelectors = [
     'button[data-testid="stop-button"]',
     'button[aria-label*="Stop generating" i]',
     'button[aria-label*="Stop response" i]',
     'button[aria-label*="Остановить" i]'
   ];
+
   const stopButtonStates = stopSelectors.flatMap((selector) =>
     Array.from(document.querySelectorAll(selector)).map((element) => ({
       selector,
@@ -440,37 +546,37 @@ function inspectTransferStateInPage(expectedConversationKey, partMarker, acknowl
       disabled: Boolean(element.disabled)
     }))
   );
-  const generating = stopButtonStates.some((state) => state.visible && !state.disabled);
 
   return {
     valid: true,
     conversationKey,
     activityFingerprint,
     acknowledgementAfterPart,
-    generating,
+    generating: stopButtonStates.some((state) =>
+      state.visible && !state.disabled
+    ),
     visibleTextLength: visibleText.length,
     diagnostics: {
       mainFound: Boolean(main),
       documentElementCount: renderedElements.length,
-      userMessageCount,
-      assistantMessageCount,
+      userMessageCount: userMessages.length,
+      assistantMessageCount: assistantMessages.length,
+      baselineAssistantMessageCount: baselineCount,
       markerCandidateCount: markerCandidates.length,
-      markerMessageCount,
       markerFound: Boolean(markerElement),
       markerElementTag: markerElement?.tagName || null,
       markerElementRole: markerElement?.getAttribute("data-message-author-role") || null,
       markerElementTestId: markerElement?.getAttribute("data-testid") || null,
-      acknowledgementCandidateCount: acknowledgementCandidates.length,
-      acknowledgementFound: Boolean(acknowledgementElement),
-      acknowledgementElementTag: acknowledgementElement?.tagName || null,
-      assistantMessagesAfterPart,
+      markerUserMessageFound: Boolean(userMessage),
+      assistantMessagesAfterPart: assistantMessagesAfterPart.length,
+      newAssistantMessages: newAssistantMessages.length,
+      acknowledgementFound: Boolean(acknowledgementMessage),
       exactAcknowledgementMatch: acknowledgementAfterPart,
-      fallbackMarkerFound: Boolean(markerElement),
       stopButtonStates
     }
   };
 }
-async function inspectTransferState(tabId, partMarker) {
+async function inspectTransferState(tabId, partMarker, baselineState = null) {
   const tab = await chrome.tabs.get(tabId);
   if (!tab?.url || getConversationKeyFromUrl(tab.url) !== sourceTabContext?.conversationKey) {
     throw new Error("Исходная вкладка или разговор изменились во время передачи частей");
@@ -481,7 +587,8 @@ async function inspectTransferState(tabId, partMarker) {
     args: [
       sourceTabContext.conversationKey,
       partMarker || "",
-      ClbResultTransfer.NEXT_PART_ACKNOWLEDGEMENT
+      ClbResultTransfer.NEXT_PART_ACKNOWLEDGEMENT,
+      baselineState?.diagnostics?.assistantMessageCount ?? null
     ]
   });
   const state = injected?.[0]?.result;
@@ -494,17 +601,34 @@ async function inspectTransferState(tabId, partMarker) {
 async function waitForNextPartAcknowledgement(tabId, baselineState, part) {
   const deadline = Date.now() + 180_000;
   let lastState = null;
+  let stableAcknowledgementFingerprint = null;
+  let stableAcknowledgementCount = 0;
+
   while (Date.now() < deadline) {
-    lastState = await inspectTransferState(tabId, part.marker);
+    lastState = await inspectTransferState(tabId, part.marker, baselineState);
+
     if (lastState.acknowledgementAfterPart && !lastState.generating) {
-      return lastState;
+      if (lastState.activityFingerprint === stableAcknowledgementFingerprint) {
+        stableAcknowledgementCount += 1;
+      } else {
+        stableAcknowledgementFingerprint = lastState.activityFingerprint;
+        stableAcknowledgementCount = 1;
+      }
+
+      if (stableAcknowledgementCount >= 2) return lastState;
+    } else {
+      stableAcknowledgementFingerprint = null;
+      stableAcknowledgementCount = 0;
     }
+
     await new Promise((resolve) => setTimeout(resolve, 1_000));
   }
+
   const diagnostics = lastState?.diagnostics || {};
-  const reason = lastState?.acknowledgementAfterPart
-    ? "Подтверждение найдено, но индикатор генерации остаётся активным."
-    : "Подтверждение не найдено в DOM.";
+  const reason = diagnostics.acknowledgementFound
+    ? "Подтверждение найдено, но не удалось подтвердить завершение и стабильность ответа."
+    : "Новое точное подтверждение не найдено в сообщении ассистента после отправленной части.";
+
   throw new Error(
     "Автоматическая передача остановлена после части " +
     part.index + "/" + part.total + ": " + reason +
@@ -513,18 +637,17 @@ async function waitForNextPartAcknowledgement(tabId, baselineState, part) {
       documentElementCount: diagnostics.documentElementCount ?? 0,
       userMessageCount: diagnostics.userMessageCount ?? 0,
       assistantMessageCount: diagnostics.assistantMessageCount ?? 0,
+      baselineAssistantMessageCount: diagnostics.baselineAssistantMessageCount ?? 0,
       markerCandidateCount: diagnostics.markerCandidateCount ?? 0,
-      markerMessageCount: diagnostics.markerMessageCount ?? 0,
       markerFound: diagnostics.markerFound ?? false,
+      markerUserMessageFound: diagnostics.markerUserMessageFound ?? false,
       markerElementTag: diagnostics.markerElementTag ?? null,
       markerElementRole: diagnostics.markerElementRole ?? null,
       markerElementTestId: diagnostics.markerElementTestId ?? null,
-      acknowledgementCandidateCount: diagnostics.acknowledgementCandidateCount ?? 0,
       acknowledgementFound: diagnostics.acknowledgementFound ?? false,
-      acknowledgementElementTag: diagnostics.acknowledgementElementTag ?? null,
       assistantMessagesAfterPart: diagnostics.assistantMessagesAfterPart ?? 0,
+      newAssistantMessages: diagnostics.newAssistantMessages ?? 0,
       exactAcknowledgementMatch: diagnostics.exactAcknowledgementMatch ?? false,
-      fallbackMarkerFound: diagnostics.fallbackMarkerFound ?? false,
       stopButtonStates: diagnostics.stopButtonStates ?? []
     }) + ". Следующие части не отправлены."
   );
@@ -558,6 +681,9 @@ async function sendOversizedResultInParts(parts, blockIds, approvedActivityFinge
       }
       await insertResultIntoChatGPTComposer(source.tabId, part.text);
       await clickSendWithMarker(source.tabId, part.marker, sourceTabContext.conversationKey);
+      if (sourceTabContext.conversationKey === "new-chat") {
+        await refreshNewChatConversationKey(source.tabId);
+      }
       sentParts += 1;
       nextResultPartIndex = sentParts;
       updateCopyButton();
@@ -615,7 +741,9 @@ async function insertAndMaybeSendResult(resultText, autoSend, blockIds) {
     updateCopyButton();
   }
 
-  const sourceCheck = await ensureSourceTabActive();
+  let sourceCheck = await ensureSourceTabActive();
+  const recovered = await recoverFromFullContext(sourceCheck.tabId);
+  if (recovered) sourceCheck = await ensureSourceTabActive();
   let approvedActivityFingerprint = sourceCheck.activityFingerprint;
   const composerText = tooLarge ? COMPOSER_OVERFLOW_INSTRUCTION : resultText;
 
@@ -1272,7 +1400,9 @@ async function executeCodeBlock(blockId) {
       : resultBlock;
 
     try {
-      const sourceCheck = await ensureSourceTabActive();
+      let sourceCheck = await ensureSourceTabActive();
+      const recovered = await recoverFromFullContext(sourceCheck.tabId);
+      if (recovered) sourceCheck = await ensureSourceTabActive();
       const insertion = await insertResultIntoChatGPTComposer(sourceCheck.tabId, composerText);
       if (exceedsComposerLimit) {
         statusElement.textContent += " — вывод превышает 8 000 символов (" +
@@ -1295,6 +1425,9 @@ async function executeCodeBlock(blockId) {
 }
 
 async function runPageReader(options = {}) {
+  // Preserve a prepared result so a diagnostic Page Reader run cannot destroy
+  // the remaining manual-transfer queue after an interrupted auto-transfer.
+  const preservePreparedResult = resultParts.length > 0;
   // In Side Panel context, resolve the active tab in the last-focused browser window.
   setActionButtonsDisabled(true);
   blocksListElement.replaceChildren();
@@ -1302,9 +1435,11 @@ async function runPageReader(options = {}) {
   sourceTabContext = null;
   lastReadStatuses = [];
   statusElement.textContent = "Page Reader: проверка вкладки…";
-  resultElement.textContent = "";
-  resultParts = [];
-  nextResultPartIndex = 0;
+  if (!preservePreparedResult) {
+    resultElement.textContent = "";
+    resultParts = [];
+    nextResultPartIndex = 0;
+  }
   updateCopyButton();
 
   try {
@@ -1333,10 +1468,12 @@ async function runPageReader(options = {}) {
     const pageText = extraction.pageText;
     if (!pageText) {
       statusElement.textContent = "Page Reader: блоки не найдены";
-      resultElement.textContent = JSON.stringify({
-        message: "Маркерные блоки в сообщениях ассистента не обнаружены. Ниже — счётчики DOM; содержимое сообщений не передаётся.",
-        ...extraction.diagnostics
-      }, null, 2);
+      if (!preservePreparedResult) {
+        resultElement.textContent = JSON.stringify({
+          message: "Маркерные блоки в сообщениях ассистента не обнаружены. Ниже — счётчики DOM; содержимое сообщений не передаётся.",
+          ...extraction.diagnostics
+        }, null, 2);
+      }
       updateCopyButton();
       return;
     }
@@ -1361,22 +1498,24 @@ async function runPageReader(options = {}) {
     renderCodeBlocks(result.statuses);
     statusElement.textContent = "Page Reader: CLB обработал " + (result.count ?? 0) + " блок(ов)";
     // Deliberately show metadata only; never echo code into the popup.
-    resultElement.textContent = JSON.stringify({
-      status: response.status,
-      decision: response.decision,
-      count: result.count,
-      new: result.new,
-      already_seen: result.already_seen,
-      conflicts: result.conflicts,
-      block_ids: result.block_ids,
-      statuses: result.statuses,
-      extraction_diagnostics: extraction.diagnostics
-    }, null, 2);
+    if (!preservePreparedResult) {
+      resultElement.textContent = JSON.stringify({
+        status: response.status,
+        decision: response.decision,
+        count: result.count,
+        new: result.new,
+        already_seen: result.already_seen,
+        conflicts: result.conflicts,
+        block_ids: result.block_ids,
+        statuses: result.statuses,
+        extraction_diagnostics: extraction.diagnostics
+      }, null, 2);
+    }
     updateCopyButton();
   } catch (error) {
     if (showNativeConnectionError(error)) setConnectionStatus(false);
     statusElement.textContent = "Page Reader failed";
-    resultElement.textContent = error.message;
+    if (!preservePreparedResult) resultElement.textContent = error.message;
     updateCopyButton();
   } finally {
     if (!options.keepDisabled) setActionButtonsDisabled(false);

@@ -204,7 +204,7 @@ def serve(
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="CLB PC Chrome Native Messaging host")
+    parser = argparse.ArgumentParser(description="Local Bridge PC Chrome Native Messaging host")
     parser.add_argument("--config", required=True, help="Path to private host-config.json")
     args = parser.parse_args(argv)
     try:

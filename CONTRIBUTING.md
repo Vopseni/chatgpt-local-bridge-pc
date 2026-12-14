@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for your interest in CLB PC.
+Thanks for your interest in Local Bridge PC.
 
 ## Current stage
 

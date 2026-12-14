@@ -1,6 +1,6 @@
-# ChatGPT Local Bridge PC
+# Local Bridge PC
 
-**CLB PC** is a local bridge between ChatGPT in Chrome and a user's own computer through a Chrome extension, Windows Native Messaging Host, and WSL.
+**Local Bridge PC** is a local bridge between AI assistants and a user's own computer. The current browser integration connects ChatGPT in Chrome through a Chrome extension, Windows Native Messaging Host, and WSL.
 
 > **Project status: working development build.** Chrome-to-Windows-to-WSL communication, diagnostics, marked code-block extraction, registry processing, and manual execution of stored Bash blocks have been implemented and tested on the development machine. The project is still under active development and is not production-ready.
 

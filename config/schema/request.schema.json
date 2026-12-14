@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://example.invalid/clb/request.schema.json",
-  "title": "CLB PC Request",
+  "title": "Local Bridge PC Request",
   "type": "object",
   "additionalProperties": false,
   "required": ["protocol", "type", "request_id", "operation"],

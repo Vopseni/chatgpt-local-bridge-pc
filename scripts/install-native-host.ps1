@@ -33,7 +33,18 @@ if (-not $WslHome.StartsWith('/') -or $WslHome -match '[\r\n]') {
     throw "Unexpected WSL HOME value: $WslHome"
 }
 
-$WslProjectDir = "$($WslHome.TrimEnd('/'))/chatgpt-local-bridge-pc"
+$WslProjectDir = "$($WslHome.TrimEnd('/'))/local-bridge-pc"
+$LegacyWslProjectDir = "$($WslHome.TrimEnd('/'))/chatgpt-local-bridge-pc"
+$null = & wsl.exe --distribution $WslDistribution --exec /usr/bin/test -d $WslProjectDir
+if ($LASTEXITCODE -ne 0) {
+    $null = & wsl.exe --distribution $WslDistribution --exec /usr/bin/test -d $LegacyWslProjectDir
+    if ($LASTEXITCODE -eq 0) {
+        # Backward compatibility for an existing checkout that has not been renamed locally.
+        $WslProjectDir = $LegacyWslProjectDir
+    } else {
+        throw "Cannot find the WSL project directory. Expected: $WslProjectDir"
+    }
+}
 $WslPython = "$WslProjectDir/.venv/bin/python"
 $WslConfig = "$WslProjectDir/config/bridge.yaml"
 $WslHostScript = "$WslProjectDir/native_host/host.py"
@@ -120,7 +131,7 @@ if (-not (Test-Path -LiteralPath $LauncherExe -PathType Leaf)) {
 
 $manifest = [ordered]@{
     name = $HostName
-    description = 'ChatGPT Local Bridge PC: forwards protocol requests to the local WSL CLI'
+    description = 'Local Bridge PC: forwards protocol requests to the local WSL CLI'
     path = $LauncherExe
     type = 'stdio'
     allowed_origins = @("chrome-extension://$ExtensionId/")

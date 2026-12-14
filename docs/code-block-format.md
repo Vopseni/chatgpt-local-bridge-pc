@@ -1,7 +1,7 @@
 # CLB Code Block Format Specification
 
 **Status:** normative project specification  
-**Applies to:** ChatGPT Local Bridge PC (CLB PC)  
+**Applies to:** Local Bridge PC (CLB protocol)  
 **Format version:** 1  
 **Audience:** assistant authors, extension and backend developers
 

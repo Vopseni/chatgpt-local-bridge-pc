@@ -2,7 +2,7 @@
 
 ## Status
 
-ChatGPT Local Bridge PC is at an early design/scaffolding stage. It is not currently safe or ready for production use. Do not expose a running host to untrusted input.
+Local Bridge PC is at an early design/scaffolding stage. It is not currently safe or ready for production use. Do not expose a running host to untrusted input.
 
 ## Reporting a vulnerability
 

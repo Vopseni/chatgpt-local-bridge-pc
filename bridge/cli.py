@@ -11,7 +11,7 @@ from .protocol import MAX_REQUEST_BYTES
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="ChatGPT Local Bridge PC read-only test CLI")
+    parser = argparse.ArgumentParser(description="Local Bridge PC read-only test CLI")
     parser.add_argument("--config", required=True, help="Path to private bridge.yaml")
     args = parser.parse_args(argv)
 

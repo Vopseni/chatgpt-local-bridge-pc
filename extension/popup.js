@@ -6,8 +6,8 @@ const COMPOSER_OVERFLOW_INSTRUCTION =
   "CLBPC: вывод терминала превышает лимит автоматической вставки 8 000 символов. Полный результат не передан в это сообщение, но остаётся доступен в Side Panel. Пожалуйста, попроси меня скопировать вывод из Side Panel и отправить его несколькими последовательными частями, каждая не более 8 000 символов. После получения всех частей анализируй их в исходном порядке, не пропуская строки.";
 const LOCAL_BRIDGE_ACTIVATION_MESSAGE = `**Включи режим LocalBridge PC.**
 
-**Прочитай полностью инструкцию для AI-ассистента:** 
-[https://github.com/Vopseni/local-bridge-pc/blob/main/docs/ai-assistant-instructions.md](https://github.com/Vopseni/local-bridge-pc/blob/main/docs/ai-assistant-instructions.md)
+**Прочитай полностью инструкцию для AI-ассистента:**  
+[https://github.com/Vopseni/local-bridge-pc/blob/main/docs/ai-assistant-instructions.md](https://github.com/Vopseni/local-bridge-pc/blob/main/docs/ai-assistant-instructions.md)  
 **Следуй инструкции в этом разговоре (обязательные правила):**  
 1\. Выполняй команды LocalBridge PC только через Bash. 
 2\. Команды оформляй отдельным Markdown-блоком с языком bash. 

@@ -4,7 +4,24 @@ const EXECUTOR_TIMEOUT_MS = 130_000;
 const COMPOSER_INSERTION_MAX_CHARS = 8_000;
 const COMPOSER_OVERFLOW_INSTRUCTION =
   "CLBPC: вывод терминала превышает лимит автоматической вставки 8 000 символов. Полный результат не передан в это сообщение, но остаётся доступен в Side Panel. Пожалуйста, попроси меня скопировать вывод из Side Panel и отправить его несколькими последовательными частями, каждая не более 8 000 символов. После получения всех частей анализируй их в исходном порядке, не пропуская строки.";
+function createLocalBridgeActivationMessage() {
+  return `**Включи режим LocalBridge PC.**
 
+**Пинг — Ок.**
+
+**Прочитай полностью инструкцию для AI-ассистента:**  
+[https://github.com/Vopseni/local-bridge-pc/blob/main/docs/ai-assistant-instructions.md](https://github.com/Vopseni/local-bridge-pc/blob/main/docs/ai-assistant-instructions.md)  
+**Следуй инструкции в этом разговоре (обязательные правила):**  
+1\\. Выполняй команды LocalBridge PC только через Bash. 
+2\\. Команды оформляй отдельным Markdown-блоком с языком bash. 
+3\\. Внутри CLB-блока размещай только команды Bash. Пояснения пиши отдельно, вне блока. 
+4\\. Строки CLB-CODE-BEGIN и CLB-CODE-END сохраняй без изменений и комментариев. 
+5\\. Используй один и тот же UUID в маркерах BEGIN и END. 
+6\\. Не используй PowerShell или cmd вместо Bash. 
+7\\. Не заявляй о выполнении команды, пока не получен и не проверен соответствующий CLB-RESULT. 
+8\\. Работай только в этом текущем разговоре. 
+9\\. Не создавай новый чат и не переключай разговоры, вкладки или окна.`;
+}
 function createClbResultBlock(response) {
   const resultId = "CLB-" + crypto.randomUUID();
   const payload = {
@@ -132,6 +149,324 @@ function getConversationKeyFromUrl(url) {
   const match = parsedUrl.pathname.match(/\/c\/([^/]+)/);
   if (!match) return "new-chat";
   return "conversation:" + decodeURIComponent(match[1]);
+}
+
+// Runs in the already-active ChatGPT tab. It never navigates, focuses, or switches tabs.
+async function sendActivationMessageInCurrentChat(message, expectedConversationKey) {
+  const getCurrentConversationKey = () => {
+    const match = location.pathname.match(/\/c\/([^/]+)/);
+    return match ? "conversation:" + decodeURIComponent(match[1]) : "new-chat";
+  };
+  const diagnostics = {
+    conversationMatchedInitially: false,
+    composerFound: false,
+    composerKind: null,
+    composerTextVerified: false,
+    sendButtonFound: false,
+    sendButtonTestId: null,
+    sendButtonAriaLabel: null,
+    sendButtonInitiallyDisabled: null,
+    sendAttempted: false,
+    sendClickDispatched: false,
+    composerLengthAfterAttempt: null,
+    sendButtonDisabledAfterAttempt: null,
+    newUserMessageCount: null,
+    matchingMessageFound: false
+  };
+  if (!expectedConversationKey || expectedConversationKey === "new-chat" ||
+      getCurrentConversationKey() !== expectedConversationKey) {
+    return { sent: false, sendAttempted: false, diagnostics,
+      reason: "Не удалось подтвердить текущий открытый разговор. Ничего не отправлено." };
+  }
+  diagnostics.conversationMatchedInitially = true;
+
+  const selectors = ["#prompt-textarea",'[data-testid="prompt-textarea"]','[contenteditable="true"][role="textbox"]',"textarea"];
+  let composer = null;
+  let composerSelector = null;
+  for (const selector of selectors) {
+    composer = Array.from(document.querySelectorAll(selector)).find((element) => {
+      const style = window.getComputedStyle(element);
+      return style.display !== "none" && style.visibility !== "hidden" &&
+        element.getClientRects().length > 0 && !element.disabled && !element.readOnly;
+    });
+    if (composer) {
+      composerSelector = selector;
+      break;
+    }
+  }
+  if (!composer) return { sent: false, sendAttempted: false, diagnostics,
+    reason: "Поле ввода текущего разговора не найдено. Ничего не отправлено." };
+  diagnostics.composerFound = true;
+  const editable = composer.isContentEditable || composer.getAttribute("contenteditable") === "true";
+  diagnostics.composerKind = editable ? "contenteditable" : "textarea";
+  const readText = () => editable
+    ? String(composer.innerText || composer.textContent || "")
+    : String(composer.value || "");
+  const normalizeComposer = (value) => String(value || "").replace(/\r\n?/g, "\n").replace(/\n/g, "").trim();
+  if (readText().trim()) {
+    return { sent: false, sendAttempted: false, diagnostics,
+      reason: "Поле ввода уже содержит текст. Черновик сохранён без изменений; отправка остановлена." };
+  }
+
+  composer.focus();
+  let expectedEditorText = message;
+  if (editable) {
+    // Convert the activation message's limited Markdown subset to safe HTML.
+    // All text is escaped before formatting; only HTTPS links are allowed.
+    const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (char) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    })[char]);
+    const renderInline = (value) => {
+      let html = escapeHtml(value);
+      html = html.replace(/\[([^\]]+)\]\((https:\/\/[^)\s]+)\)/g,
+        (_match, label, url) => '<a href="' + url + '">' + label + "</a>");
+      html = html.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+      return html;
+    };
+    const sourceLines = message.replace(/\r\n?/g, "\n").split("\n");
+    const htmlParts = [];
+    let listItems = [];
+    const flushList = () => {
+      if (!listItems.length) return;
+      htmlParts.push("<ol>" + listItems.map((item) => "<li>" + renderInline(item) + "</li>").join("") + "</ol>");
+      listItems = [];
+    };
+    for (const rawLine of sourceLines) {
+      const line = rawLine.trim();
+      const item = line.match(/^\d+\\*\.\s+(.+)$/);
+      if (item) {
+        listItems.push(item[1]);
+        continue;
+      }
+      flushList();
+      if (!line) continue;
+      htmlParts.push("<p>" + renderInline(line.replace(/\s{2,}$/g, "")) + "</p>");
+    }
+    flushList();
+    const html = htmlParts.join("");
+    const parsed = document.createElement("div");
+    parsed.innerHTML = html;
+    expectedEditorText = String(parsed.innerText || parsed.textContent || "");
+    const selection = window.getSelection();
+    const range = document.createRange();
+    range.selectNodeContents(composer);
+    range.collapse(false);
+    selection.removeAllRanges();
+    selection.addRange(range);
+    let insertHtmlResult = false;
+    let insertHtmlError = null;
+    try {
+      insertHtmlResult = document.execCommand("insertHTML", false, html);
+    } catch (error) {
+      insertHtmlError = String(error?.message || error);
+    }
+    const editorTextAfterInsert = readText();
+    if (normalizeComposer(editorTextAfterInsert) !== normalizeComposer(expectedEditorText)) {
+      return {
+        sent: false,
+        sendAttempted: false,
+        diagnostics: {
+          ...diagnostics,
+          composerSelector,
+          insertionMode: "insertHTML",
+          insertHtmlResult,
+          insertHtmlError,
+          composerLengthAfterInsert: editorTextAfterInsert.length,
+          expectedLength: expectedEditorText.length
+        },
+        reason: "ChatGPT не принял HTML-разметку через штатный редактор. Отправка не предпринималась."
+      };
+    }
+  } else {
+    return { sent: false, sendAttempted: false, diagnostics,
+      reason: "Для HTML-форматирования требуется штатный rich-text редактор ChatGPT. Отправка не предпринималась." };
+  }
+  composer.dispatchEvent(new InputEvent("input", {
+    bubbles: true,
+    inputType: "insertFromPaste",
+    data: expectedEditorText
+  }));
+  if (getCurrentConversationKey() !== expectedConversationKey ||
+      normalizeComposer(readText()) !== normalizeComposer(expectedEditorText)) {
+    return { sent: false, sendAttempted: false, diagnostics,
+      reason: "Проверка разговора или текста не пройдена. Отправка не предпринималась." };
+  }
+  diagnostics.composerTextVerified = true;
+
+  const isVisible = (element) => {
+    if (!element || !element.getClientRects().length) return false;
+    const style = window.getComputedStyle(element);
+    return style.display !== "none" && style.visibility !== "hidden";
+  };
+  const isEnabled = (element) => isVisible(element) &&
+    !element.disabled && element.getAttribute("aria-disabled") !== "true";
+  const form = composer.closest("form");
+  const composerAncestors = [];
+  let ancestor = composer;
+  for (let depth = 0; ancestor && depth < 7; depth++, ancestor = ancestor.parentElement) {
+    composerAncestors.push(ancestor);
+  }
+  const sendSelectors = [
+    'button[data-testid="send-button"]',
+    'button[data-testid*="send" i]',
+    'button[data-testid*="submit" i]',
+    'button[aria-label*="Send" i]',
+    'button[aria-label*="Отправ" i]',
+    'button[title*="Send" i]',
+    'button[title*="Отправ" i]'
+  ];
+  const findSendButton = () => {
+    const scopes = form ? [form, ...composerAncestors] : composerAncestors;
+    const visited = new Set();
+    for (const scope of scopes) {
+      if (!scope || visited.has(scope)) continue;
+      visited.add(scope);
+      for (const selector of sendSelectors) {
+        const found = Array.from(scope.querySelectorAll(selector)).find(isVisible);
+        if (found) return found;
+      }
+      // ChatGPT can place the submit control beside the contenteditable
+      // element, outside its nearest form.
+      const submit = Array.from(scope.querySelectorAll('button[type="submit"]')).find(isVisible);
+      if (submit) return submit;
+    }
+    return null;
+  };
+
+  // ChatGPT swaps the empty-composer voice control for the send control
+  // asynchronously after processing the inserted input. Do not inspect only
+  // the pre-transition DOM: poll the live composer scope and re-query each time.
+  let sendButton = findSendButton();
+  const sendControlDeadline = Date.now() + 400;
+  while (!sendButton && Date.now() < sendControlDeadline) {
+    if (getCurrentConversationKey() !== expectedConversationKey ||
+        normalizeComposer(readText()) !== normalizeComposer(expectedEditorText)) {
+      return { sent: false, sendAttempted: false, diagnostics,
+        reason: "До появления кнопки отправки изменились разговор или текст. Отправка не предпринималась." };
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    sendButton = findSendButton();
+  }
+  if (!sendButton) {
+    return { sent: false, sendAttempted: false, diagnostics: {
+      ...diagnostics,
+      composerSelector,
+      visibleButtonCount: (form || document).querySelectorAll("button").length,
+      composerHasForm: Boolean(form),
+      composerAncestorButtonCounts: composerAncestors.map((node, depth) => ({
+        depth,
+        buttons: node.querySelectorAll("button").length,
+        submits: node.querySelectorAll('button[type="submit"]').length
+      })),
+      visibleButtonDiagnostics: Array.from(document.querySelectorAll("button"))
+        .filter(isVisible)
+        .map((button) => ({
+          testId: button.getAttribute("data-testid"),
+          ariaLabel: button.getAttribute("aria-label"),
+          title: button.getAttribute("title"),
+          type: button.getAttribute("type"),
+          disabled: Boolean(button.disabled),
+          ariaDisabled: button.getAttribute("aria-disabled")
+        }))
+        .slice(-30)
+    }, reason: "Текст подготовлен и проверен, но в форме редактора не обнаружена штатная кнопка отправки. Нажатие и отправка не предпринимались. Диагностика DOM (без текста сообщения): " + JSON.stringify({ composerSelector, composerHasForm: Boolean(form), composerAncestorButtonCounts: composerAncestors.map((node, depth) => ({ depth, buttons: node.querySelectorAll("button").length, submits: node.querySelectorAll('button[type="submit"]').length })), composerScopeButtons: composerAncestors.slice(5, 7).flatMap((scope, depthOffset) => Array.from(scope.querySelectorAll("button, [role='button']")).map((button, index) => ({ depth: depthOffset + 5, index, tag: button.tagName, role: button.getAttribute("role"), className: String(button.className || "").slice(0, 180), testId: button.getAttribute("data-testid"), ariaLabel: button.getAttribute("aria-label"), title: button.getAttribute("title"), type: button.getAttribute("type"), disabled: Boolean(button.disabled), ariaDisabled: button.getAttribute("aria-disabled"), textLength: String(button.innerText || button.textContent || "").trim().length, svg: Array.from(button.querySelectorAll("svg")).slice(0, 2).map((svg) => ({ className: String(svg.getAttribute("class") || "").slice(0, 160), ariaLabel: svg.getAttribute("aria-label"), dataIcon: svg.getAttribute("data-icon"), dataTestId: svg.getAttribute("data-testid"), viewBox: svg.getAttribute("viewBox"), pathCount: svg.querySelectorAll("path").length, pathD: svg.querySelector("path")?.getAttribute("d")?.slice(0, 100) || null })), parentClass: String(button.parentElement?.className || "").slice(0, 180), composerRelation: button.compareDocumentPosition(composer) & Node.DOCUMENT_POSITION_FOLLOWING ? "button-before-composer" : button.compareDocumentPosition(composer) & Node.DOCUMENT_POSITION_PRECEDING ? "button-after-composer" : "same-or-disconnected" }))).slice(0, 16), visibleButtonDiagnostics: Array.from(document.querySelectorAll("button, [role='button']")).filter(isVisible).map((button) => ({ tag: button.tagName, role: button.getAttribute("role"), testId: button.getAttribute("data-testid"), ariaLabel: button.getAttribute("aria-label"), title: button.getAttribute("title"), type: button.getAttribute("type"), disabled: Boolean(button.disabled), ariaDisabled: button.getAttribute("aria-disabled") })).slice(-40) }) };
+  }
+  diagnostics.sendButtonFound = true;
+  diagnostics.sendButtonTestId = sendButton.getAttribute("data-testid");
+  diagnostics.sendButtonAriaLabel = sendButton.getAttribute("aria-label");
+  diagnostics.sendButtonInitiallyDisabled = !isEnabled(sendButton);
+
+  // The editor can display the inserted text before the application has
+  // processed its input event and enabled the submit control.
+  const enableDeadline = Date.now() + 2500;
+  while (!isEnabled(sendButton) && Date.now() < enableDeadline) {
+    if (getCurrentConversationKey() !== expectedConversationKey ||
+        normalizeComposer(readText()) !== normalizeComposer(expectedEditorText)) {
+      return { sent: false, sendAttempted: false, diagnostics,
+        reason: "До отправки изменились разговор или текст. Отправка не предпринималась." };
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    sendButton = findSendButton() || sendButton;
+  }
+  if (!isEnabled(sendButton)) {
+    return { sent: false, sendAttempted: false, diagnostics: {
+      ...diagnostics,
+      sendButtonTestId: sendButton.getAttribute("data-testid"),
+      sendButtonAriaLabel: sendButton.getAttribute("aria-label"),
+      sendButtonDisabledAfterWait: true
+    }, reason: "Кнопка отправки найдена, но ChatGPT оставил её неактивной после ввода текста. Отправка не предпринималась." };
+  }
+
+  if (getCurrentConversationKey() !== expectedConversationKey ||
+      normalizeComposer(readText()) !== normalizeComposer(expectedEditorText) ||
+      !isEnabled(sendButton)) {
+    return { sent: false, sendAttempted: false, diagnostics,
+      reason: "Перед нажатием изменились разговор, текст или состояние кнопки. Отправка не предпринималась." };
+  }
+
+  diagnostics.sendButtonFound = true;
+  diagnostics.sendButtonTestId = sendButton.getAttribute("data-testid");
+  diagnostics.sendButtonAriaLabel = sendButton.getAttribute("aria-label");
+  diagnostics.sendButtonInitiallyDisabled = Boolean(sendButton.disabled) ||
+    sendButton.getAttribute("aria-disabled") === "true";
+
+  if (getCurrentConversationKey() !== expectedConversationKey ||
+      normalizeComposer(readText()) !== normalizeComposer(expectedEditorText) ||
+      !isEnabled(sendButton)) {
+    return { sent: false, sendAttempted: false, diagnostics,
+      reason: "Перед нажатием изменились разговор, текст или состояние кнопки. Отправка не предпринималась." };
+  }
+
+  const normalizeMessage = (value) => String(value || "").replace(/\s+/g, " ").trim();
+  const expectedFirstLine = normalizeMessage(message.split("\n")[0].replace(/\*\*/g, ""));
+  const expectedInstructionUrl = "https://github.com/Vopseni/local-bridge-pc/blob/main/docs/ai-assistant-instructions.md";
+  const userMessagesBefore = Array.from(document.querySelectorAll('[data-message-author-role="user"]'));
+  const baselineMessageCount = userMessagesBefore.length;
+  const baselineMessageIds = new Set(userMessagesBefore.map((element) =>
+    element.getAttribute("data-message-id") || element.getAttribute("data-testid") || ""
+  ));
+
+  diagnostics.sendAttempted = true;
+  try {
+    sendButton.click();
+    diagnostics.sendClickDispatched = true;
+  } catch (error) {
+    return { sent: false, sendAttempted: true, diagnostics,
+      reason: "Вызов штатной кнопки отправки завершился ошибкой: " + String(error?.message || error) };
+  }
+
+  const deadline = Date.now() + 12000;
+  while (Date.now() < deadline) {
+    if (getCurrentConversationKey() !== expectedConversationKey) {
+      return { sent: false, sendAttempted: true, diagnostics,
+        reason: "После попытки отправки изменился разговор. Результат отправки не подтверждён." };
+    }
+    const userMessages = Array.from(document.querySelectorAll('[data-message-author-role="user"]'));
+    const newUserMessages = userMessages.filter((element) => {
+      const id = element.getAttribute("data-message-id") || element.getAttribute("data-testid") || "";
+      return !baselineMessageIds.has(id);
+    });
+    diagnostics.newUserMessageCount = Math.max(0, userMessages.length - baselineMessageCount);
+    const delivered = newUserMessages.some((element) => {
+      const content = normalizeMessage(element.innerText || element.textContent || "");
+      return content.includes(expectedFirstLine) && content.includes(expectedInstructionUrl);
+    });
+    diagnostics.matchingMessageFound = delivered;
+    diagnostics.composerLengthAfterAttempt = readText().length;
+    diagnostics.sendButtonDisabledAfterAttempt = Boolean(sendButton.disabled) ||
+      sendButton.getAttribute("aria-disabled") === "true";
+    if (delivered) {
+      return { sent: true, sendAttempted: true, conversationKey: expectedConversationKey, diagnostics };
+    }
+    await new Promise((resolve) => setTimeout(resolve, 150));
+  }
+
+  return {
+    sent: false,
+    sendAttempted: true,
+    diagnostics,
+    reason: "Попытка вызова штатной кнопки отправки выполнена, но появление сообщения в текущем разговоре за 12 секунд не подтверждено. Это не доказывает, что кнопка сработала. Не нажимай повторно, пока не проверишь чат."
+  };
 }
 
 // Runs inside the original ChatGPT tab. It returns identifiers and lengths only,
@@ -830,6 +1165,7 @@ async function insertAndMaybeSendResult(resultText, autoSend, blockIds) {
 const RESPONSE_STATUSES = new Set(["COMPLETED", "WAITING_APPROVAL", "REJECTED", "FAILED"]);
 const RESPONSE_DECISIONS = new Set(["AUTO_ALLOW", "REQUIRE_APPROVAL", "DENY"]);
 
+const activationButton = document.getElementById("activate-local-bridge");
 const pingButton = document.getElementById("ping");
 const systemStatusButton = document.getElementById("system-status");
 const pageReaderButton = document.getElementById("page-reader");
@@ -854,7 +1190,7 @@ let pendingConfirmationResolver = null;
 const AUTO_SENT_BLOCKS_KEY = "clbpc_auto_sent_block_ids";
 const blocksPanelElement = document.getElementById("blocks-panel");
 const blocksListElement = document.getElementById("blocks-list");
-const actionButtons = [pingButton, systemStatusButton, pageReaderButton, readExecuteButton, readExecuteSendButton];
+const actionButtons = [activationButton, pingButton, systemStatusButton, pageReaderButton, readExecuteButton, readExecuteSendButton];
 
 function updateCopyButton() {
   copyResultButton.disabled = !resultElement.textContent.trim();
@@ -1029,6 +1365,46 @@ function sendNativeRequest(request, timeoutMs = NATIVE_TIMEOUT_MS) {
       finish(reject, new Error("Cannot send request to Native Messaging host: " + error.message));
     }
   });
+}
+
+async function activateLocalBridgePc() {
+  setActionButtonsDisabled(true);
+  statusElement.textContent = "LocalBridge PC: выполняю предварительную проверку PING…";
+  try {
+    const pingRequest = createRequest("PING");
+    const pingResponse = await sendNativeRequest(pingRequest);
+    setConnectionStatus(true);
+    if (pingResponse.status !== "COMPLETED" ||
+        pingResponse.decision !== "AUTO_ALLOW" ||
+        pingResponse.result?.pong !== true ||
+        pingResponse.error !== null) {
+      throw new Error("Проверка PING не пройдена. Активация остановлена, сообщение не отправлено. Ответ: " +
+        JSON.stringify({
+          status: pingResponse.status,
+          decision: pingResponse.decision,
+          result: pingResponse.result,
+          error: pingResponse.error
+        }));
+    }
+    const activationMessage = createLocalBridgeActivationMessage();
+    statusElement.textContent = "PING — Ок. Проверяю текущий разговор ChatGPT…";
+    const [tab] = await chrome.tabs.query({active:true,lastFocusedWindow:true});
+    if(!tab?.id||!tab.url)throw new Error("Не удалось определить активную вкладку. Ничего не отправлено.");
+    const conversationKey=getConversationKeyFromUrl(tab.url);
+    if(conversationKey==="new-chat")throw new Error("Открой существующий разговор ChatGPT с адресом /c/… и повтори. Новый чат не будет создан.");
+    const currentTab=await chrome.tabs.get(tab.id);
+    if(!currentTab?.active||currentTab.url!==tab.url||getConversationKeyFromUrl(currentTab.url)!==conversationKey) {
+      throw new Error("Активная вкладка или разговор изменились. Ничего не отправлено.");
+    }
+    const injected=await chrome.scripting.executeScript({
+      target:{tabId:tab.id},func:sendActivationMessageInCurrentChat,args:[activationMessage,conversationKey]
+    });
+    const outcome=injected?.[0]?.result;
+    if(!outcome?.sent||outcome.conversationKey!==conversationKey)throw new Error(outcome?.reason||"Не удалось подтвердить отправку в текущий разговор.");
+    statusElement.textContent="Инструкция LocalBridge PC отправлена в текущий разговор. Новые чаты и вкладки не открывались.";
+  } catch(error) {
+    statusElement.textContent="Активация LocalBridge PC остановлена: "+String(error?.message||error);
+  } finally {setActionButtonsDisabled(false);}
 }
 
 async function runOperation(operation) {
@@ -1596,6 +1972,7 @@ async function runCombinedWorkflow(autoSend) {
   }
 }
 
+activationButton.addEventListener("click", () => activateLocalBridgePc());
 pingButton.addEventListener("click", () => runOperation("PING"));
 systemStatusButton.addEventListener("click", () => runOperation("SYSTEM_STATUS"));
 pageReaderButton.addEventListener("click", () => runPageReader());

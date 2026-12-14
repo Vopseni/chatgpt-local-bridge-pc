@@ -37,3 +37,14 @@ test("context recovery runs before the result is inserted or transferred", () =>
   assert.ok(insertion > recovery);
   assert.ok(transfer > recovery);
 });
+
+test("single-block execution also recovers before inserting its result", () => {
+  const start = popup.indexOf("async function executeCodeBlock(");
+  const end = popup.indexOf("\nasync function runPageReader", start);
+  assert.ok(start >= 0 && end > start);
+  const workflow = popup.slice(start, end);
+  const recovery = workflow.indexOf("recoverFromFullContext(sourceCheck.tabId)");
+  const insertion = workflow.indexOf("insertResultIntoChatGPTComposer");
+  assert.ok(recovery >= 0);
+  assert.ok(insertion > recovery);
+});

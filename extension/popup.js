@@ -10,13 +10,13 @@ function createLocalBridgeActivationMessage(pingResponse) {
     decision: pingResponse.decision,
     result: pingResponse.result
   };
-  return \`**Включи режим LocalBridge PC.**
+  return `**Включи режим LocalBridge PC.**
 
 **Пинг — Ок.**
 Результат проверки PING:
-\`\`\`json
-\${JSON.stringify(pingResult, null, 2)}
-\`\`\`
+```json
+${JSON.stringify(pingResult, null, 2)}
+```
 
 **Прочитай полностью инструкцию для AI-ассистента:**  
 [https://github.com/Vopseni/local-bridge-pc/blob/main/docs/ai-assistant-instructions.md](https://github.com/Vopseni/local-bridge-pc/blob/main/docs/ai-assistant-instructions.md)  
@@ -29,7 +29,7 @@ function createLocalBridgeActivationMessage(pingResponse) {
 6\\. Не используй PowerShell или cmd вместо Bash. 
 7\\. Не заявляй о выполнении команды, пока не получен и не проверен соответствующий CLB-RESULT. 
 8\\. Работай только в этом текущем разговоре. 
-9\\. Не создавай новый чат и не переключай разговоры, вкладки или окна.\`;
+9\\. Не создавай новый чат и не переключай разговоры, вкладки или окна.`;
 }
 
 function createClbResultBlock(response) {

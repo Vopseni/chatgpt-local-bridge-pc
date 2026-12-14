@@ -356,7 +356,7 @@ async function sendActivationMessageInCurrentChat(message, expectedConversationK
           ariaDisabled: button.getAttribute("aria-disabled")
         }))
         .slice(-30)
-    }, reason: "Текст подготовлен и проверен, но в форме редактора не обнаружена штатная кнопка отправки. Нажатие и отправка не предпринимались." };
+    }, reason: "Текст подготовлен и проверен, но в форме редактора не обнаружена штатная кнопка отправки. Нажатие и отправка не предпринимались. Диагностика DOM (без текста сообщения): " + JSON.stringify({ composerSelector, composerHasForm: Boolean(form), composerAncestorButtonCounts: composerAncestors.map((node, depth) => ({ depth, buttons: node.querySelectorAll("button").length, submits: node.querySelectorAll('button[type="submit"]').length })), visibleButtonDiagnostics: Array.from(document.querySelectorAll("button, [role='button']")).filter(isVisible).map((button) => ({ tag: button.tagName, role: button.getAttribute("role"), testId: button.getAttribute("data-testid"), ariaLabel: button.getAttribute("aria-label"), title: button.getAttribute("title"), type: button.getAttribute("type"), disabled: Boolean(button.disabled), ariaDisabled: button.getAttribute("aria-disabled") })).slice(-40) }) };
   }
   diagnostics.sendButtonFound = true;
   diagnostics.sendButtonTestId = sendButton.getAttribute("data-testid");

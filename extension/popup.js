@@ -154,7 +154,7 @@ function getConversationKeyFromUrl(url) {
 // Runs in the already-active ChatGPT tab. It never navigates, focuses, or switches tabs.
 async function sendActivationMessageInCurrentChat(message, expectedConversationKey) {
   const getCurrentConversationKey = () => {
-    const match = location.pathname.match(/\\/c\\/([^/]+)/);
+    const match = location.pathname.match(/\/c\/([^/]+)/);
     return match ? "conversation:" + decodeURIComponent(match[1]) : "new-chat";
   };
   const diagnostics = {
@@ -202,7 +202,7 @@ async function sendActivationMessageInCurrentChat(message, expectedConversationK
   const readText = () => editable
     ? String(composer.innerText || composer.textContent || "")
     : String(composer.value || "");
-  const normalizeComposer = (value) => String(value || "").replace(/\\r\\n?/g, "\\n").replace(/\\n/g, "").trim();
+  const normalizeComposer = (value) => String(value || "").replace(/\r\n?/g, "\n").replace(/\n/g, "").trim();
   if (readText().trim()) {
     return { sent: false, sendAttempted: false, diagnostics,
       reason: "Поле ввода уже содержит текст. Черновик сохранён без изменений; отправка остановлена." };
@@ -297,8 +297,8 @@ async function sendActivationMessageInCurrentChat(message, expectedConversationK
       reason: "Перед нажатием изменились разговор, текст или состояние кнопки. Отправка не предпринималась." };
   }
 
-  const normalizeMessage = (value) => String(value || "").replace(/\\s+/g, " ").trim();
-  const expectedFirstLine = normalizeMessage(message.split("\\n")[0]);
+  const normalizeMessage = (value) => String(value || "").replace(/\s+/g, " ").trim();
+  const expectedFirstLine = normalizeMessage(message.split("\n")[0]);
   const expectedInstructionUrl = "https://github.com/Vopseni/local-bridge-pc/blob/main/docs/ai-assistant-instructions.md";
   const userMessagesBefore = Array.from(document.querySelectorAll('[data-message-author-role="user"]'));
   const baselineMessageCount = userMessagesBefore.length;

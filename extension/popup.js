@@ -420,11 +420,10 @@ async function sendActivationMessageInCurrentChat(message, expectedConversationK
   const normalizeMessage = (value) => String(value || "").replace(/\s+/g, " ").trim();
   const expectedFirstLine = normalizeMessage(message.split("\n")[0].replace(/\*\*/g, ""));
   const expectedInstructionUrl = "https://github.com/Vopseni/local-bridge-pc/blob/main/docs/ai-assistant-instructions.md";
+  const expectedPingLine = normalizeMessage("Пинг — Ок.");
   const userMessagesBefore = Array.from(document.querySelectorAll('[data-message-author-role="user"]'));
   const baselineMessageCount = userMessagesBefore.length;
-  const baselineMessageIds = new Set(userMessagesBefore.map((element) =>
-    element.getAttribute("data-message-id") || element.getAttribute("data-testid") || ""
-  ));
+  const baselineMessageElements = new Set(userMessagesBefore);
 
   diagnostics.sendAttempted = true;
   try {
@@ -442,17 +441,27 @@ async function sendActivationMessageInCurrentChat(message, expectedConversationK
         reason: "После попытки отправки изменился разговор. Результат отправки не подтверждён." };
     }
     const userMessages = Array.from(document.querySelectorAll('[data-message-author-role="user"]'));
-    const newUserMessages = userMessages.filter((element) => {
-      const id = element.getAttribute("data-message-id") || element.getAttribute("data-testid") || "";
-      return !baselineMessageIds.has(id);
-    });
+    const newUserMessages = userMessages.filter((element) => !baselineMessageElements.has(element));
+    const fallbackNewUserMessages = newUserMessages.length
+      ? newUserMessages
+      : userMessages.length > baselineMessageCount
+        ? userMessages.slice(baselineMessageCount)
+        : [];
     diagnostics.newUserMessageCount = Math.max(0, userMessages.length - baselineMessageCount);
-    const delivered = newUserMessages.some((element) => {
+    const delivered = fallbackNewUserMessages.some((element) => {
       const content = normalizeMessage(element.innerText || element.textContent || "");
-      return content.includes(expectedFirstLine) && content.includes(expectedInstructionUrl);
+      const hasInstructionLink = content.includes(expectedInstructionUrl) ||
+        Array.from(element.querySelectorAll("a[href]")).some((link) =>
+          link.href === expectedInstructionUrl ||
+          link.getAttribute("href") === expectedInstructionUrl
+        );
+      return content.includes(expectedFirstLine) &&
+        content.includes(expectedPingLine) &&
+        hasInstructionLink;
     });
     diagnostics.matchingMessageFound = delivered;
     diagnostics.composerLengthAfterAttempt = readText().length;
+    diagnostics.composerEmptyAfterAttempt = !readText().trim();
     diagnostics.sendButtonDisabledAfterAttempt = Boolean(sendButton.disabled) ||
       sendButton.getAttribute("aria-disabled") === "true";
     if (delivered) {

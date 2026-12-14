@@ -173,7 +173,11 @@ async function sendActivationMessageInCurrentChat(message, expectedConversationK
   }
   if (!composer) return { sent: false, reason: "Поле ввода текущего разговора не найдено. Ничего не отправлено." };
   const editable = composer.isContentEditable || composer.getAttribute("contenteditable") === "true";
-  const readText = () => editable ? (composer.innerText || composer.textContent || "") : String(composer.value || "");
+  const readText = () => {
+    if (!editable) return String(composer.value || "");
+    const rawText = composer.innerText || composer.textContent || "";
+    return rawText.replace(/\\r\\n/g, "\\n").replace(/\\n+/g, (run) => "\\n".repeat(Math.ceil(run.length / 2)));
+  };
   if (readText().trim()) {
     return { sent: false, reason: "Поле ввода уже содержит текст. Он сохранён без изменений; очисти или отправь черновик и повтори." };
   }

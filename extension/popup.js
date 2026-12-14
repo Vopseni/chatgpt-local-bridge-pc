@@ -195,12 +195,33 @@ async function sendActivationMessageInCurrentChat(message, expectedConversationK
     range.collapse(false);
     selection.removeAllRanges();
     selection.addRange(range);
-    try { document.execCommand("insertText", false, message); } catch (_) {}
-    if (readText().trim() !== message.trim()) composer.replaceChildren(document.createTextNode(message));
+    let inserted = false;
+    try {
+      inserted = document.execCommand("insertText", false, message);
+    } catch (_) {
+      inserted = false;
+    }
+    if (!inserted || readText().trim() !== message.trim()) {
+      return {
+        sent: false,
+        reason: "ChatGPT не принял текст через штатный редактор. Отправка остановлена; видимый текст не будет отправлен в обход редактора."
+      };
+    }
   } else {
-    composer.setRangeText(message, 0, composer.value.length, "end");
+    const valueSetter = Object.getOwnPropertyDescriptor(
+      window.HTMLTextAreaElement.prototype,
+      "value"
+    )?.set;
+    if (!valueSetter) {
+      return { sent: false, reason: "Не найден штатный способ ввода текста в поле ChatGPT. Отправка остановлена." };
+    }
+    valueSetter.call(composer, message);
   }
-  composer.dispatchEvent(new InputEvent("input",{bubbles:true,inputType:"insertText",data:message}));
+  composer.dispatchEvent(new InputEvent("input", {
+    bubbles: true,
+    inputType: "insertText",
+    data: message
+  }));
   if (getCurrentConversationKey() !== expectedConversationKey || readText().trim() !== message.trim()) {
     return { sent:false,reason:"Проверка разговора или текста не пройдена. Сообщение не отправлено." };
   }

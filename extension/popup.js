@@ -4,6 +4,7 @@ const EXECUTOR_TIMEOUT_MS = 130_000;
 const COMPOSER_INSERTION_MAX_CHARS = 8_000;
 const COMPOSER_OVERFLOW_INSTRUCTION =
   "CLBPC: вывод терминала превышает лимит автоматической вставки 8 000 символов. Полный результат не передан в это сообщение, но остаётся доступен в Side Panel. Пожалуйста, попроси меня скопировать вывод из Side Panel и отправить его несколькими последовательными частями, каждая не более 8 000 символов. После получения всех частей анализируй их в исходном порядке, не пропуская строки.";
+const LOCAL_BRIDGE_ACTIVATION_MESSAGE = "Включи режим LocalBridge PC\n\nПрочитай полностью инструкцию для AI-ассистента и следуй ей в этом разговоре:\nhttps://github.com/Vopseni/local-bridge-pc/blob/main/docs/ai-assistant-instructions.md\n\nКраткие обязательные правила:\n- Команды для LocalBridge PC пиши на Bash и оформляй одним Markdown-блоком с языком bash.\n- Внутри CLB-блока оставляй только команды Bash; пояснения пиши вне блока.\n- Строки CLB-CODE-BEGIN и CLB-CODE-END должны быть точными, без комментариев и изменений; используй один и тот же UUID в обеих строках.\n- Не используй PowerShell или cmd вместо Bash.\n- Не утверждай, что команда выполнена, пока не получен и не проверен соответствующий CLB-RESULT.\n- Не открывай новый чат и не переключай разговор; работай только в этом текущем разговоре.";
 
 function createClbResultBlock(response) {
   const resultId = "CLB-" + crypto.randomUUID();
@@ -132,6 +133,63 @@ function getConversationKeyFromUrl(url) {
   const match = parsedUrl.pathname.match(/\/c\/([^/]+)/);
   if (!match) return "new-chat";
   return "conversation:" + decodeURIComponent(match[1]);
+}
+
+// Runs in the already-active ChatGPT tab. It never navigates, focuses, or switches tabs.
+function sendActivationMessageInCurrentChat(message, expectedConversationKey) {
+  const getCurrentConversationKey = () => {
+    const match = location.pathname.match(/\/c\/([^/]+)/);
+    return match ? "conversation:" + decodeURIComponent(match[1]) : "new-chat";
+  };
+  if (!expectedConversationKey || expectedConversationKey === "new-chat" ||
+      getCurrentConversationKey() !== expectedConversationKey) {
+    return { sent: false, reason: "Не удалось подтвердить текущий открытый разговор. Ничего не отправлено." };
+  }
+  const selectors = ["#prompt-textarea",'[data-testid="prompt-textarea"]','[contenteditable="true"][role="textbox"]',"textarea"];
+  let composer = null;
+  for (const selector of selectors) {
+    composer = Array.from(document.querySelectorAll(selector)).find((element) => {
+      const style = window.getComputedStyle(element);
+      return style.display !== "none" && style.visibility !== "hidden" &&
+        element.getClientRects().length > 0 && !element.disabled && !element.readOnly;
+    });
+    if (composer) break;
+  }
+  if (!composer) return { sent: false, reason: "Поле ввода текущего разговора не найдено. Ничего не отправлено." };
+  const editable = composer.isContentEditable || composer.getAttribute("contenteditable") === "true";
+  const readText = () => editable ? (composer.innerText || composer.textContent || "") : String(composer.value || "");
+  if (readText().trim()) {
+    return { sent: false, reason: "Поле ввода уже содержит текст. Он сохранён без изменений; очисти или отправь черновик и повтори." };
+  }
+  composer.focus();
+  if (editable) {
+    const selection = window.getSelection();
+    const range = document.createRange();
+    range.selectNodeContents(composer);
+    range.collapse(false);
+    selection.removeAllRanges();
+    selection.addRange(range);
+    try { document.execCommand("insertText", false, message); } catch (_) {}
+    if (readText().trim() !== message.trim()) composer.replaceChildren(document.createTextNode(message));
+  } else {
+    composer.setRangeText(message, 0, composer.value.length, "end");
+  }
+  composer.dispatchEvent(new InputEvent("input",{bubbles:true,inputType:"insertText",data:message}));
+  if (getCurrentConversationKey() !== expectedConversationKey || readText().trim() !== message.trim()) {
+    return { sent:false,reason:"Проверка разговора или текста не пройдена. Сообщение не отправлено." };
+  }
+  const sendSelectors=['button[data-testid="send-button"]','button[aria-label="Send prompt"]','button[aria-label="Отправить"]'];
+  let sendButton=null;
+  for (const selector of sendSelectors) {
+    sendButton=Array.from(document.querySelectorAll(selector)).find(element=>element.getClientRects().length>0&&!element.disabled);
+    if(sendButton)break;
+  }
+  if(!sendButton)return {sent:false,reason:"Сообщение подготовлено в поле текущего разговора, но активная кнопка Send не найдена. Оно не отправлено."};
+  if(getCurrentConversationKey()!==expectedConversationKey||readText().trim()!==message.trim()) {
+    return {sent:false,reason:"Текущий разговор или поле ввода изменились перед отправкой. Сообщение не отправлено."};
+  }
+  sendButton.click();
+  return {sent:true,conversationKey:expectedConversationKey};
 }
 
 // Runs inside the original ChatGPT tab. It returns identifiers and lengths only,
@@ -830,6 +888,7 @@ async function insertAndMaybeSendResult(resultText, autoSend, blockIds) {
 const RESPONSE_STATUSES = new Set(["COMPLETED", "WAITING_APPROVAL", "REJECTED", "FAILED"]);
 const RESPONSE_DECISIONS = new Set(["AUTO_ALLOW", "REQUIRE_APPROVAL", "DENY"]);
 
+const activationButton = document.getElementById("activate-local-bridge");
 const pingButton = document.getElementById("ping");
 const systemStatusButton = document.getElementById("system-status");
 const pageReaderButton = document.getElementById("page-reader");
@@ -854,7 +913,7 @@ let pendingConfirmationResolver = null;
 const AUTO_SENT_BLOCKS_KEY = "clbpc_auto_sent_block_ids";
 const blocksPanelElement = document.getElementById("blocks-panel");
 const blocksListElement = document.getElementById("blocks-list");
-const actionButtons = [pingButton, systemStatusButton, pageReaderButton, readExecuteButton, readExecuteSendButton];
+const actionButtons = [activationButton, pingButton, systemStatusButton, pageReaderButton, readExecuteButton, readExecuteSendButton];
 
 function updateCopyButton() {
   copyResultButton.disabled = !resultElement.textContent.trim();
@@ -1029,6 +1088,29 @@ function sendNativeRequest(request, timeoutMs = NATIVE_TIMEOUT_MS) {
       finish(reject, new Error("Cannot send request to Native Messaging host: " + error.message));
     }
   });
+}
+
+async function activateLocalBridgePc() {
+  setActionButtonsDisabled(true);
+  statusElement.textContent = "Проверяю текущий разговор ChatGPT…";
+  try {
+    const [tab] = await chrome.tabs.query({active:true,lastFocusedWindow:true});
+    if(!tab?.id||!tab.url)throw new Error("Не удалось определить активную вкладку. Ничего не отправлено.");
+    const conversationKey=getConversationKeyFromUrl(tab.url);
+    if(conversationKey==="new-chat")throw new Error("Открой существующий разговор ChatGPT с адресом /c/… и повтори. Новый чат не будет создан.");
+    const currentTab=await chrome.tabs.get(tab.id);
+    if(!currentTab?.active||currentTab.url!==tab.url||getConversationKeyFromUrl(currentTab.url)!==conversationKey) {
+      throw new Error("Активная вкладка или разговор изменились. Ничего не отправлено.");
+    }
+    const injected=await chrome.scripting.executeScript({
+      target:{tabId:tab.id},func:sendActivationMessageInCurrentChat,args:[LOCAL_BRIDGE_ACTIVATION_MESSAGE,conversationKey]
+    });
+    const outcome=injected?.[0]?.result;
+    if(!outcome?.sent||outcome.conversationKey!==conversationKey)throw new Error(outcome?.reason||"Не удалось подтвердить отправку в текущий разговор.");
+    statusElement.textContent="Инструкция LocalBridge PC отправлена в текущий разговор. Новые чаты и вкладки не открывались.";
+  } catch(error) {
+    statusElement.textContent="Активация LocalBridge PC остановлена: "+String(error?.message||error);
+  } finally {setActionButtonsDisabled(false);}
 }
 
 async function runOperation(operation) {
@@ -1596,6 +1678,7 @@ async function runCombinedWorkflow(autoSend) {
   }
 }
 
+activationButton.addEventListener("click", () => activateLocalBridgePc());
 pingButton.addEventListener("click", () => runOperation("PING"));
 systemStatusButton.addEventListener("click", () => runOperation("SYSTEM_STATUS"));
 pageReaderButton.addEventListener("click", () => runPageReader());

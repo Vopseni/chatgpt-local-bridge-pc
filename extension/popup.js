@@ -226,9 +226,11 @@ async function recoverFromFullContext(tabId) {
       const buttons = Array.from(document.querySelectorAll("button, [role='button'], a"));
       const button = buttons.find((element) => {
         if (!element.getClientRects().length || element.disabled) return false;
-        const label = normalize([element.innerText, element.getAttribute("aria-label"),
-          element.getAttribute("title"), element.getAttribute("data-testid")].join(" "));
-        return /^(новый чат|new chat)$/.test(label) || /create-new-chat|new-chat/.test(label);
+        const labels = [element.innerText, element.getAttribute("aria-label"),
+          element.getAttribute("title"), element.getAttribute("data-testid")].map(normalize);
+        return labels.some((label) =>
+          /^(новый чат|new chat)$/.test(label) || /create-new-chat|new-chat/.test(label)
+        );
       });
       if (!button) return { needed: true, clicked: false };
       button.click();

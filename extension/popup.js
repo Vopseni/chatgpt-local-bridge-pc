@@ -14,9 +14,9 @@ function createLocalBridgeActivationMessage(pingResponse) {
 
 **Пинг — Ок.**
 Результат проверки PING:
-```json
+\`\`\`json
 ${JSON.stringify(pingResult, null, 2)}
-```
+\`\`\`
 
 **Прочитай полностью инструкцию для AI-ассистента:**  
 [https://github.com/Vopseni/local-bridge-pc/blob/main/docs/ai-assistant-instructions.md](https://github.com/Vopseni/local-bridge-pc/blob/main/docs/ai-assistant-instructions.md)  
